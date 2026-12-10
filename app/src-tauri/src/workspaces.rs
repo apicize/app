@@ -2,8 +2,8 @@ use apicize_lib::{
     ApicizeError, Authorization, Certificate, DataSet, DataSourceType, ExecutionReportFormat,
     ExecutionResultBuilder, ExecutionResultDetail, ExecutionResultSuccess, ExecutionResultSummary,
     ExecutionState, Identifiable, IndexedEntities, NameValuePair, PERSIST_PRIVATE, PERSIST_VAULT,
-    ParameterLockStatus, ParameterStore, Parameters, Proxy, Request, RequestBody, RequestEntry,
-    RequestGroup, SaveWorkspaceParameters, Scenario, SelectedParameters, Selection,
+    PERSIST_WORKBOOK, ParameterLockStatus, ParameterStore, Parameters, Proxy, Request, RequestBody,
+    RequestEntry, RequestGroup, SaveWorkspaceParameters, Scenario, SelectedParameters, Selection,
     StoredRequestEntry, Validated, ValidationState, WorkbookDefaultParameters, Workspace,
     authorization::AuthorizationPlain, certificate::CertificatePlain,
     editing::indexed_entities::IndexedEntityPosition, identifiable::CloneIdentifiable,
@@ -28,6 +28,7 @@ use uuid::Uuid;
 use crate::{
     clipboard::{ClipboardData, ClipboardDataType},
     error::ApicizeAppError,
+    import::DocumentImport,
     navigation::{
         Navigation, NavigationRequestEntry, UpdateWithNavigationResponse, UpdatedNavigationEntry,
     },
@@ -628,6 +629,45 @@ impl Workspaces {
                     new_group,
                 )
             }
+        }
+    }
+
+    /// Add entries generated from an imported document, scenario and authorizations are
+    /// added to the workbook, returns the ID and type of the entity to make active
+    pub fn import_document(
+        &mut self,
+        workspace_id: &str,
+        relative_to: Option<&str>,
+        relative_position: Option<IndexedEntityPosition>,
+        import: DocumentImport,
+    ) -> Result<(String, EntityType), ApicizeAppError> {
+        let info = self.get_workspace_info_mut(workspace_id)?;
+        let scenario_id = match import.scenario {
+            Some(scenario) => Some(Self::perform_add_scenario(
+                info,
+                Some(PERSIST_WORKBOOK),
+                Some(IndexedEntityPosition::Under),
+                scenario,
+            )?),
+            None => None,
+        };
+        for authorization in import.authorizations {
+            Self::perform_add_authorization(
+                info,
+                Some(PERSIST_WORKBOOK),
+                Some(IndexedEntityPosition::Under),
+                authorization,
+            )?;
+        }
+        match (import.group, scenario_id) {
+            (Some(group), _) => Ok((
+                self.clone_request_entry(workspace_id, relative_to, relative_position, group)?,
+                EntityType::Group,
+            )),
+            (None, Some(scenario_id)) => Ok((scenario_id, EntityType::Scenario)),
+            (None, None) => Err(ApicizeAppError::InvalidImport(
+                "document does not contain anything to import".to_string(),
+            )),
         }
     }
 

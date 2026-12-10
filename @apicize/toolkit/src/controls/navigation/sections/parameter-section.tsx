@@ -10,7 +10,6 @@ import PublicIcon from "../../../icons/public-icon"
 import VaultIcon from "../../../icons/vault-icon"
 import KeyIcon from '@mui/icons-material/Key';
 import { EntityType } from "../../../models/workspace/entity-type"
-import { DroppableData } from "../../../models/drag-drop"
 import { useWorkspace } from "../../../contexts/workspace.context"
 import { NavTreeItem } from "../nav-tree-item"
 import { useDroppable } from "@dnd-kit/core"
@@ -79,7 +78,7 @@ const ParameterSubsection = observer(({
             depth: 0,
             isHeader: true,
             persistence: persistence,
-        } as DroppableData
+        }
     })
 
     const headerId = `hdr-${type}-${persistence}`

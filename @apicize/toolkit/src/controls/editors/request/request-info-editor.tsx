@@ -186,7 +186,7 @@ export const RequestInfoEditor = observer(({ request }: { request: EditableReque
                             onClose={() => setShowMultiRunMenu(false)}
                             onOpen={() => setShowMultiRunMenu(true)}
                             onChange={e => {
-                                request.setMultiRunExecution(e.target.value as ExecutionConcurrency).catch(err => feedback.toastError(err))
+                                request.setMultiRunExecution(e.target.value).catch(err => feedback.toastError(err))
                             }}
                         >
                             <MenuItem value={ExecutionConcurrency.Sequential}>Sequential</MenuItem>

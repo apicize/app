@@ -80,6 +80,9 @@ pub enum ApicizeAppError {
     #[error("code generation error '{0}'")]
     CodeGenerationError(String),
 
+    #[error("unable to import document: {0}")]
+    InvalidImport(String),
+
     #[error(transparent)]
     FromUtf8Error(#[from] FromUtf8Error),
 }

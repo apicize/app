@@ -3,7 +3,6 @@ import { SvgIcon, IconButton } from "@mui/material"
 import { Box } from "@mui/system"
 import { TreeItem } from "@mui/x-tree-view/TreeItem"
 import { observer } from "mobx-react-lite"
-import { DraggableData, DroppableData } from "../../models/drag-drop"
 import { EntityType } from "../../models/workspace/entity-type"
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
@@ -36,8 +35,8 @@ export const iconsFromState = (entry: NavigationEntry) => {
     const icons: JSX.Element[] = []
 
     if (entry.executionState) {
-        const running = (entry.executionState & ExecutionState.running) === ExecutionState.running as number;
-        const testStarted = (entry.executionState & ExecutionState.testStarted) === ExecutionState.testStarted as number
+        const running = (entry.executionState as ExecutionState & ExecutionState.running) === ExecutionState.running;
+        const testStarted = (entry.executionState as ExecutionState & ExecutionState.testStarted) === ExecutionState.testStarted
         if (running || testStarted) {
             if (running) {
                 icons.push(<PlayArrowIcon color="success" fontSize='medium' key={`play-${entry.id}`} />)
@@ -46,38 +45,36 @@ export const iconsFromState = (entry: NavigationEntry) => {
                 icons.push(<DirectionsRunIcon color="info" fontSize='medium' key={`running-${entry.id}`} />)
             }
         } else {
-            const masked = entry.executionState & (ExecutionState.success | ExecutionState.failure | ExecutionState.error)
-            switch (masked) {
-                case ExecutionState.success | ExecutionState.failure | ExecutionState.error:
-                    icons.push(<SvgIcon fontSize='small' key={`sok-${entry.id}`}><ResultSuccessFailureErrorIcon /></SvgIcon>)
-                    break
-                case ExecutionState.success | ExecutionState.failure:
-                    icons.push(<SvgIcon fontSize='small' key={`sok-${entry.id}`}><ResultSuccessFailureIcon /></SvgIcon>)
-                    break
-                case ExecutionState.success | ExecutionState.error:
-                    icons.push(<SvgIcon fontSize='small' key={`sok-${entry.id}`}><ResultSuccessErrorIcon /></SvgIcon>)
-                    break
-                case ExecutionState.failure | ExecutionState.error:
-                    icons.push(<SvgIcon fontSize='small' key={`sok-${entry.id}`}><ResultFailureErrorIcon /></SvgIcon>)
-                    break
-                case ExecutionState.success as number:
-                    icons.push(<SvgIcon fontSize='small' key={`sok-${entry.id}`}><ResultSuccessIcon /></SvgIcon>)
-                    break
-                case ExecutionState.failure as number:
-                    icons.push(<SvgIcon fontSize='small' key={`sok-${entry.id}`}><ResultFailureIcon /></SvgIcon>)
-                    break
-                case ExecutionState.error as number:
-                    icons.push(<SvgIcon fontSize='small' key={`sok-${entry.id}`}><ResultErrorIcon /></SvgIcon>)
-                    break
+            const hasSuccess = (entry.executionState & ExecutionState.success) !== 0
+            const hasFailure = (entry.executionState & ExecutionState.failure) !== 0
+            const hasError = (entry.executionState & ExecutionState.error) !== 0
+            let icon: JSX.Element | undefined
+            if (hasSuccess && hasFailure && hasError) {
+                icon = <ResultSuccessFailureErrorIcon />
+            } else if (hasSuccess && hasFailure) {
+                icon = <ResultSuccessFailureIcon />
+            } else if (hasSuccess && hasError) {
+                icon = <ResultSuccessErrorIcon />
+            } else if (hasFailure && hasError) {
+                icon = <ResultFailureErrorIcon />
+            } else if (hasSuccess) {
+                icon = <ResultSuccessIcon />
+            } else if (hasFailure) {
+                icon = <ResultFailureIcon />
+            } else if (hasError) {
+                icon = <ResultErrorIcon />
+            }
+            if (icon) {
+                icons.push(<SvgIcon fontSize='small' key={`sok-${entry.id}`}>{icon}</SvgIcon>)
             }
         }
     }
 
     if (entry.validationState) {
-        if ((entry.validationState & ValidationState.warning) === ValidationState.warning as number) {
+        if ((entry.validationState & ValidationState.warning) !== 0) {
             icons.push(<WarningAmberIcon color="warning" fontSize='medium' sx={icons.length === 0 ? stateIconSxFirst : stateIconSxSubsequent} key={`warn-${entry.id}`} />)
         }
-        if ((entry.validationState & ValidationState.error) === ValidationState.error as number) {
+        if ((entry.validationState & ValidationState.error) !== 0) {
             icons.push(<ErrorIcon color="error" fontSize='medium' sx={icons.length === 0 ? stateIconSxFirst : stateIconSxSubsequent} key={`err-${entry.id}`} />)
         }
     }
@@ -130,13 +127,13 @@ export const NavTreeItem = observer(({
         id: entry.id,
         disabled: !isDraggable,
         data: {
-            type: type,
+            type,
             move: (relativeToId: string, relativePosition: IndexedEntityPosition) => {
                 if (onMove) {
                     onMove(entry.id, relativeToId, relativePosition)
                 }
             }
-        } as DraggableData
+        }
     })
 
     const droppable = useDroppable({
@@ -148,7 +145,7 @@ export const NavTreeItem = observer(({
             acceptsTypes: acceptDropTypes ?? [],
             depth: depth,
             isHeader: false,
-        } as DroppableData
+        }
     })
 
     const attributes = isDraggable ? draggable.attributes : undefined

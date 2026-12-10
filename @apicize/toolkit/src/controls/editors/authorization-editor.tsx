@@ -93,7 +93,7 @@ export const AuthorizationEditor = observer(({ authorization, sx }: { authorizat
                             onOpen={() => setShowAuthorizationTypeMenu(true)}
                             onChange={e => {
                                 if (e.target.value) {
-                                    authorization.setType(e.target.value as AuthorizationType).catch(err => feedback.toastError(err))
+                                    authorization.setType(e.target.value).catch(err => feedback.toastError(err))
                                 }
                             }}
                         >

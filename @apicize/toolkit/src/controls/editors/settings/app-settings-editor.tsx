@@ -4,7 +4,6 @@ import InputLabel from '@mui/material/InputLabel'
 import MenuItem from '@mui/material/MenuItem'
 import Select from '@mui/material/Select'
 import Box from '@mui/material/Box'
-import { SupportedColorScheme } from '@mui/material/styles'
 import Button from '@mui/material/Button'
 import TextField from '@mui/material/TextField'
 import FormControlLabel from '@mui/material/FormControlLabel'
@@ -96,7 +95,7 @@ export const AppSettingsEditor = observer(({ sx }: { sx?: SxProps }) => {
                         open={showColorSchemeMenu}
                         onClose={() => setShowColorSchemeMenu(false)}
                         onOpen={() => setShowColorSchemeMenu(true)}
-                        onChange={(e) => settings.setColorScheme(e.target.value as SupportedColorScheme)}
+                        onChange={(e) => settings.setColorScheme(e.target.value)}
                         size='small'
                     >
                         <MenuItem value="light">Light</MenuItem>

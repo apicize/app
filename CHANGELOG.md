@@ -1,5 +1,10 @@
 # Change Log
 
+# 0.50.0
+
+* Add OpenAPI/Postman import
+* Add Save As to response raw panel
+
 ## 0.49.1
 
 * Fix the OAuth2 Client authorization editor redrawing on each keystroke when editing the authorization's name

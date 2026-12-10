@@ -3,9 +3,10 @@ import { useCallback, useEffect, useState } from "react"
 import { useApicizeSettings } from "../../contexts/apicize-settings.context"
 import { useFileOperations } from "../../contexts/file-operations.context"
 import { useWorkspace } from "../../contexts/workspace.context"
-import { ButtonGroup, IconButton, MenuItem } from "@mui/material"
+import { ButtonGroup, Divider, IconButton, MenuItem } from "@mui/material"
 import { Box, ResponsiveStyleValue, SxProps } from "@mui/system"
 import { EntityType } from "../../models/workspace/entity-type"
+import { IndexedEntityPosition } from "../../models/workspace/indexed-entity-position"
 import { DropdownMenu } from "./dropdown-menu"
 import PostAddIcon from '@mui/icons-material/PostAdd'
 import FileOpenIcon from '@mui/icons-material/FileOpen'
@@ -14,6 +15,7 @@ import SaveAsIcon from '@mui/icons-material/SaveAs'
 import OpenInBrowserIcon from '@mui/icons-material/OpenInBrowser'
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import ApiIcon from '@mui/icons-material/Api'
 
 import { ToastSeverity, useFeedback } from "../../contexts/feedback.context"
 
@@ -72,6 +74,18 @@ export const NavFileOpsMenu = observer(({ sx, orientation }: { sx?: SxProps, ori
         fileOps.cloneWorkspace()
             .then((newSessionId) => {
                 feedback.toast('Opening New Session...', ToastSeverity.Info, newSessionId)
+            })
+            .catch(err => feedback.toastError(err))
+    }
+
+    const handleImport = () => {
+        setOpenMenu(null)
+        fileOps.selectImportFile()
+            .then(fileName => {
+                if (fileName) {
+                    workspace.updateExpanded('hdr-r', true)
+                    return workspace.importDocument(fileName, null, IndexedEntityPosition.Under)
+                }
             })
             .catch(err => feedback.toastError(err))
     }
@@ -202,67 +216,48 @@ export const NavFileOpsMenu = observer(({ sx, orientation }: { sx?: SxProps, ori
             }}>
             <FileOpenIcon />
         </IconButton>
-        {
-            settings.recentWorkbookFileNames.length > 0
-                ? <><IconButton
-                    id='file-open-menu-button'
-                    title='Open Recent Workbook'
-                    size="large"
-                    sx={{ minWidth: '1em', width: '1em', alignSelf: alignDropBtnSelf, alignItems: alignDropBtnItems }}
-                    onClick={handleOpenFileMenuClick}
-                ><KeyboardArrowDownIcon />
-                </IconButton>
-                    <DropdownMenu
-                        id="file-open-menu"
-                        autoFocus
-                        className="drop-down-menu"
-                        sx={{ fontSize: settings.navigationFontSize }}
-                        slotProps={{
-                            list: {
-                                'aria-labelledby': 'file-open-menu-button',
-                            }
-                        }}
-                        anchorEl={openMenu}
-                        open={openMenu !== null}
-                        onClose={handleOpenFileMenuClose}
-                    >
-                    </DropdownMenu>
-                </>
-                : null
-        }
-        {
-            settings.recentWorkbookFileNames.length > 0
-                ? <DropdownMenu
-                    id="file-open-menu"
-                    autoFocus
-                    className="drop-down-menu"
-                    sx={{ fontSize: settings.navigationFontSize }}
-                    slotProps={{
-                        list: {
-                            'aria-labelledby': 'file-open-menu-button',
-                        }
-                    }}
-                    anchorEl={openMenu}
-                    open={openMenu !== null}
-                    onClose={handleOpenFileMenuClose}
-                >
-                    {
-                        settings.recentWorkbookFileNames.map((f, idx) => (
-                            <MenuItem autoFocus={idx == 0} key={`nav-file-${idx}`} sx={{ fontSize: 'inherit' }} className='recent-file' disableRipple onClick={() => {
-                                handleFileOpen(f, false).catch(err => feedback.toastError(err))
-                            }}>
-                                <Box className='filename'>{normalizeWorkbookFileName(f)}</Box>
-                                <IconButton title='Open in New Window' onClick={(e) => {
-                                    e.preventDefault()
-                                    e.stopPropagation()
-                                    handleFileOpen(f, true).catch(err => feedback.toastError(err))
-                                }}><OpenInBrowserIcon sx={{ marginRight: 0 }} fontSize='inherit' /></IconButton>
-                            </MenuItem>
-                        ))
-                    }
-                </DropdownMenu>
-                : null
-        }
+        <IconButton
+            id='file-open-menu-button'
+            title='Open Recent Workbook or Import'
+            size="large"
+            sx={{ minWidth: '1em', width: '1em', alignSelf: alignDropBtnSelf, alignItems: alignDropBtnItems }}
+            onClick={handleOpenFileMenuClick}
+        ><KeyboardArrowDownIcon />
+        </IconButton>
+        <DropdownMenu
+            id="file-open-menu"
+            autoFocus
+            className="drop-down-menu"
+            sx={{ fontSize: settings.navigationFontSize }}
+            slotProps={{
+                list: {
+                    'aria-labelledby': 'file-open-menu-button',
+                }
+            }}
+            anchorEl={openMenu}
+            open={openMenu !== null}
+            onClose={handleOpenFileMenuClose}
+        >
+            {
+                settings.recentWorkbookFileNames.map((f, idx) => (
+                    <MenuItem autoFocus={idx == 0} key={`nav-file-${idx}`} sx={{ fontSize: 'inherit' }} className='recent-file' disableRipple onClick={() => {
+                        handleFileOpen(f, false).catch(err => feedback.toastError(err))
+                    }}>
+                        <Box className='filename'>{normalizeWorkbookFileName(f)}</Box>
+                        <IconButton title='Open in New Window' onClick={(e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            handleFileOpen(f, true).catch(err => feedback.toastError(err))
+                        }}><OpenInBrowserIcon sx={{ marginRight: 0 }} fontSize='inherit' /></IconButton>
+                    </MenuItem>
+                ))
+            }
+            {settings.recentWorkbookFileNames.length > 0 ? <Divider /> : null}
+            <MenuItem autoFocus={settings.recentWorkbookFileNames.length === 0} key='nav-import' className='recent-file' sx={{ fontSize: 'inherit' }} disableRipple onClick={handleImport}>
+                <Box className='filename'>Import OpenAPI / Swagger / Postman</Box>
+                <ApiIcon sx={{ marginRight: 0 }} fontSize='inherit' />
+            </MenuItem>
+        </DropdownMenu>
         <IconButton
             size='large'
             aria-label='save'

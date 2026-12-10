@@ -430,6 +430,29 @@ export function FileOperationsProvider(
     }
 
     /**
+     * Prompts for an OpenAPI, Swagger or Postman document (JSON or YAML) to import
+     * @returns full file name of the selected document, or null if cancelled
+     */
+    const selectImportFile = async (): Promise<string | null> => {
+        try {
+            feedback.setModal(true)
+            const fileName = await dialog.open({
+                title: 'Import OpenAPI / Swagger / Postman',
+                defaultPath: workspaceStore.directory.length > 0 ? workspaceStore.directory : apicizeSettings.workbookDirectory,
+                filters: [
+                    { name: 'API Documents (*.json, *.yaml, *.yml)', extensions: ['json', 'yaml', 'yml'] },
+                    { name: 'All Files', extensions: ['*'] }
+                ],
+                multiple: false,
+                directory: false,
+            })
+            return (typeof fileName === 'string' && fileName.length > 0) ? fileName : null
+        } finally {
+            feedback.setModal(false)
+        }
+    }
+
+    /**
      * Saves a data set after prompting for a file name
      * @returns file name of the saved data file relative to the workbook
      */
@@ -527,6 +550,7 @@ export function FileOperationsProvider(
         onOpenDataSetFile: openDataSetFile,
         onOpenDataSetFileFrom: openDataSetFileFrom,
         onSaveDataSetAs: saveDataSetAs,
+        onSelectImportFile: selectImportFile,
     })
 
     return (

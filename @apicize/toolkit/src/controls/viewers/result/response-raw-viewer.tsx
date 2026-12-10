@@ -1,5 +1,6 @@
 import { Box, IconButton, Stack, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import SaveIcon from '@mui/icons-material/Save';
 import InputIcon from '@mui/icons-material/Input';
 import OutputIcon from '@mui/icons-material/Output';
 import { RichViewer } from "../rich-viewer";
@@ -105,23 +106,43 @@ export const ResultRawPreview = observer(({ detail }: { detail: ExecutionResultD
                 <Typography variant='h2' sx={{ marginTop: 0, marginBottom: 0, flexGrow: 0, height: '3rem', display: 'flex', alignItems: 'center' }} component='div'>
                     {responseOrRequest === ResponseOrRequest.response ? 'Response' : 'Request'} Body (Raw)
                     {body.type
-                        ? (<IconButton
-                            aria-label="copy data to clipboard"
-                            title="Copy Data to Clipboard"
-                            color='primary'
-                            sx={{ marginLeft: '16px' }}
-                            onClick={_ => {
-                                workspace.copyToClipboard({
-                                    payloadType: responseOrRequest === ResponseOrRequest.response
-                                        ? 'ResponseBodyRaw'
-                                        : 'ResultRequestBodyRaw',
-                                    execCtr: detail.execCtr,
-                                }, 'Data')
-                                    .catch(err => feedback.toastError(err))
-                            }}
-                        >
-                            <ContentCopyIcon />
-                        </IconButton>)
+                        ? (<>
+                            <IconButton
+                                aria-label="copy data to clipboard"
+                                title="Copy Data to Clipboard"
+                                color='primary'
+                                sx={{ marginLeft: '16px' }}
+                                onClick={_ => {
+                                    workspace.copyToClipboard({
+                                        payloadType: responseOrRequest === ResponseOrRequest.response
+                                            ? 'ResponseBodyRaw'
+                                            : 'ResultRequestBodyRaw',
+                                        execCtr: detail.execCtr,
+                                    }, 'Data')
+                                        .catch(err => feedback.toastError(err))
+                                }}
+                            >
+                                <ContentCopyIcon />
+                            </IconButton>
+                            <IconButton
+                                aria-label="save to file"
+                                title="Save to File"
+                                color='primary'
+                                onClick={_ => {
+                                    workspace.savePayloadToFile({
+                                        payloadType: isResponse
+                                            ? 'ResponseBodyRaw'
+                                            : 'ResultRequestBodyRaw',
+                                        execCtr: detail.execCtr,
+                                    }, isResponse ? 'Response Body' : 'Request Body',
+                                        isResponse ? 'response' : 'request',
+                                        h)
+                                        .catch(err => feedback.toastError(err))
+                                }}
+                            >
+                                <SaveIcon />
+                            </IconButton>
+                        </>)
                         : (<></>)
                     }
                 </Typography>
@@ -136,7 +157,7 @@ export const ResultRawPreview = observer(({ detail }: { detail: ExecutionResultD
                 isBinary
                     ? (
                         <>
-                            <Typography aria-label="base64 response data" variant='h3' sx={{ marginTop: '2em' }} component='div'>Base 64</Typography>
+                            <Typography aria-label="base64 response data" variant='h3' sx={{ marginTop: '0em' }} component='div'>Base 64</Typography>
                             <RichViewer model={model} wrap={true} />
                         </>
                     )

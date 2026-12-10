@@ -118,7 +118,7 @@ export const ScenarioEditor = observer(({ scenario, sx }: { scenario: EditableSc
                                                         onClose={() => setOpenVariableTypeMenuId(null)}
                                                         onOpen={() => setOpenVariableTypeMenuId(variable.id)}
                                                         onChange={e => {
-                                                            variable.updateSourceType(e.target.value as VariableSourceType)
+                                                            variable.updateSourceType(e.target.value)
                                                             scenario.setVariables(scenario.variables).catch(err => feedback.toastError(err))
                                                         }}
                                                     >

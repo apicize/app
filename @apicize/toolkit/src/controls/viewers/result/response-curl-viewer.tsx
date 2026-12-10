@@ -103,7 +103,7 @@ export const ResponseCodeViewer = observer((
                         size='small'
                         sx={{ minWidth: '14em' }}
                         label='Language / Runtime'
-                        onChange={e => workspace.setCodeGenLanguage(e.target.value as CodeGenLanguage)}
+                        onChange={e => workspace.setCodeGenLanguage(e.target.value)}
                     >
                         {CODE_GEN_OPTIONS.map(o => (
                             <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>

@@ -48,6 +48,7 @@ import { ReqwestEvent } from "../models/trace"
 import { editor } from "monaco-editor"
 import { EditorMode } from "../models/editor-mode"
 import { ClipboardPaylodRequest } from "../models/clipboard_payload_request"
+import { getContentDispositionFileName, getSaveFileFilters, SaveFileFilter } from "../services/save-file-filters"
 import { CodeGenLanguage } from "../models/code-generation"
 import { RequestExecution } from "../models/request-execution"
 import { IDataSetEditorTextModel, IRequestEditorTextModel, IResultEditorTextModel } from "../models/editor-text-model"
@@ -197,7 +198,10 @@ export class WorkspaceStore implements EditableEntityContext {
             refreshToken: (data: { authorizationId: string }) => Promise<void>,
             copyToClipboard: (payloadRequest: ClipboardPaylodRequest) => Promise<void>,
             copyTextToClipboard: (text: string) => Promise<void>,
+            selectSaveFileName: (title: string, defaultFileName: string, filters: SaveFileFilter[]) => Promise<string | null>,
+            savePayloadToFile: (payloadRequest: ClipboardPaylodRequest, fileName: string) => Promise<void>,
             clipboardPasteData: (relativeToId: string | null, relativePosition: IndexedEntityPosition | null, dataType: ClipboardDataType) => Promise<[string, EntityType]>,
+            importDocument: (fileName: string, relativeToId: string | null, relativePosition: IndexedEntityPosition | null) => Promise<ImportDocumentResponse>,
             getRequestBody: (requestId: string) => Promise<RequestBodyInfo>,
             updateRequestBody: (requestId: string, body?: Body) => Promise<RequestBodyMimeInfo>,
             updateRequestBodyFromClipboard: (requestId: string) => Promise<RequestBodyInfo>,
@@ -794,6 +798,20 @@ export class WorkspaceStore implements EditableEntityContext {
             const [id, entityType] = await this.callbacks.clipboardPasteData(relativeToId, relativePosition, dataType)
             this.changeActive(entityType, id)
             this.clearParameterList()
+        } catch (e) {
+            this.feedback.toastError(e)
+        }
+    }
+
+    @action
+    async importDocument(fileName: string, relativeToId: string | null, relativePosition: IndexedEntityPosition) {
+        try {
+            const result = await this.callbacks.importDocument(fileName, relativeToId, relativePosition)
+            this.changeActive(result.entityType, result.id)
+            this.clearParameterList()
+            this.feedback.toast(result.entityType === EntityType.Scenario
+                ? 'Imported scenario'
+                : `Imported ${result.requestCount} request${result.requestCount === 1 ? '' : 's'}`, ToastSeverity.Success)
         } catch (e) {
             this.feedback.toastError(e)
         }
@@ -1554,6 +1572,29 @@ export class WorkspaceStore implements EditableEntityContext {
     }
 
     /**
+     * Prompt for a file name, offering the Content-Type's file type (if known) and "All Files",
+     * and save the payload to that file.  The file name defaults to the one in Content-Disposition, if specified
+     */
+    public async savePayloadToFile(payloadRequest: ClipboardPaylodRequest, description: string, defaultName: string, headers: { [header: string]: string } | undefined) {
+        const findHeader = (name: string) => Object.entries(headers ?? {}).find(([k]) => k.toLowerCase() === name)?.[1]
+        const filters = getSaveFileFilters(findHeader('content-type'))
+        const defaultFileName = getContentDispositionFileName(findHeader('content-disposition'))
+            ?? (filters.length > 1 ? `${defaultName}.${filters[0].extensions[0]}` : defaultName)
+        let fileName: string | null
+        this.feedback.setModal(true)
+        try {
+            fileName = await this.callbacks.selectSaveFileName(`Save ${description}`, defaultFileName, filters)
+        } finally {
+            this.feedback.setModal(false)
+        }
+        if (!fileName) {
+            return
+        }
+        await this.callbacks.savePayloadToFile(payloadRequest, fileName)
+        this.feedback.toast(`${description} saved to ${fileName}`, ToastSeverity.Success)
+    }
+
+    /**
      * Generate a runnable code snippet reproducing the dispatched request for
      * the specified execution result in the requested language/runtime.
      */
@@ -1863,6 +1904,12 @@ export interface SessionEntity {
 export interface OpenDataSetFileResponse {
     relativeFileName: string
     dataSetContent?: DataSetContent
+}
+
+export interface ImportDocumentResponse {
+    id: string
+    entityType: EntityType
+    requestCount: number
 }
 
 export interface ActiveParameters {

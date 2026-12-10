@@ -228,7 +228,7 @@ monaco.languages.setMonarchTokensProvider('json-handlebars', {
             [/\{/, 'string.value'],
         ],
     },
-} as monaco.languages.IMonarchLanguage)
+})
 
 monaco.languages.setLanguageConfiguration('json-handlebars', {
     wordPattern: /(-?\d*\.\d\w*)|([^[\]{},:"'\s]+)/g,

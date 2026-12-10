@@ -27,6 +27,7 @@ export class FileOperationsStore {
     public readonly openDataSetFile: (dataSetId: string) => Promise<OpenDataSetFileResponse>
     public readonly openDataSetFileFrom: (dataSetId: string, sourceType: DataSourceType) => Promise<OpenDataSetFileResponse | null>
     public readonly saveDataSetAs: (dataSetId: string, sourceType: DataSourceType) => Promise<string | null>
+    public readonly selectImportFile: () => Promise<string | null>
 
     constructor(callbacks: {
         onNewWorkbook: (openInNewWindow: boolean) => Promise<string>,
@@ -43,6 +44,7 @@ export class FileOperationsStore {
         onOpenDataSetFile: (dataSetId: string) => Promise<OpenDataSetFileResponse>,
         onOpenDataSetFileFrom: (dataSetId: string, sourceType: DataSourceType) => Promise<OpenDataSetFileResponse | null>,
         onSaveDataSetAs: (dataSetId: string, sourceType: DataSourceType) => Promise<string | null>,
+        onSelectImportFile: () => Promise<string | null>,
     }) {
         this.newWorkbook = callbacks.onNewWorkbook
         this.cloneWorkspace = callbacks.onCloneWorkspace
@@ -58,6 +60,7 @@ export class FileOperationsStore {
         this.openDataSetFile = callbacks.onOpenDataSetFile
         this.openDataSetFileFrom = callbacks.onOpenDataSetFileFrom
         this.saveDataSetAs = callbacks.onSaveDataSetAs
+        this.selectImportFile = callbacks.onSelectImportFile
     }
 }
 

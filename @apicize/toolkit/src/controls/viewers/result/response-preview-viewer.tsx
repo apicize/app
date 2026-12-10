@@ -15,6 +15,37 @@ import { observer } from "mobx-react-lite";
 import { editor } from "monaco-editor";
 import { describeMultipartFormBody } from "../../../services/multipart-form-description";
 
+/**
+ * Return the extension used to render a preview, based upon Content-Type
+ */
+function getPreviewExtension(headers: { [header: string]: string }): string {
+    let extension = ''
+    for (const [name, value] of Object.entries(headers)) {
+        if (name.toLowerCase() === 'content-type') {
+            const i = value.indexOf('/')
+            if (i !== -1) {
+                const j = value.indexOf(';')
+                if (value.indexOf('json') !== -1) {
+                    extension = 'json'
+                } else if (value.indexOf('xml') !== -1) {
+                    extension = 'xml'
+                } else {
+                    extension = value.substring(i + 1, j == -1 ? undefined : j)
+                }
+            }
+        }
+    }
+    return extension
+}
+
+/**
+ * Returns false if the body is binary and is not an image type that can be rendered
+ */
+export function canPreviewBody(body: ApicizeBody | undefined, headers: { [header: string]: string } | undefined): boolean {
+    return body?.type !== 'Binary'
+        || KNOWN_IMAGE_EXTENSIONS.indexOf(getPreviewExtension(headers ?? {})) !== -1
+}
+
 export const ResultResponsePreview = observer(({ detail }: { detail: ExecutionResultDetail | null }) => {
     const workspace = useWorkspace()
     const feedback = useFeedback()
@@ -54,22 +85,7 @@ export const ResultResponsePreview = observer(({ detail }: { detail: ExecutionRe
     const body = b ?? { type: 'Text', text: '' }
     const headers = h ?? {}
 
-    let extension = ''
-    for (const [name, value] of Object.entries(headers)) {
-        if (name.toLowerCase() === 'content-type') {
-            const i = value.indexOf('/')
-            if (i !== -1) {
-                const j = value.indexOf(';')
-                if (value.indexOf('json') !== -1) {
-                    extension = 'json'
-                } else if (value.indexOf('xml') !== -1) {
-                    extension = 'xml'
-                } else {
-                    extension = value.substring(i + 1, j == -1 ? undefined : j)
-                }
-            }
-        }
-    }
+    const extension = getPreviewExtension(headers)
 
     const isImage = body.type === 'Binary'
         && KNOWN_IMAGE_EXTENSIONS.indexOf(extension) !== -1 && body.data.length > 0

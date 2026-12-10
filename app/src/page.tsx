@@ -1,6 +1,7 @@
 'use client'
 
 import * as core from '@tauri-apps/api/core'
+import * as dialog from '@tauri-apps/plugin-dialog'
 import {
   EditableSettings, DragDropProvider, EntityType, FeedbackStore, IndexedEntityPosition, LogStore, MainPanel, Navigation, ReqwestEvent,
   SessionSaveState, DataSetContent, UpdatedNavigationEntry, WorkspaceStore, ClipboardPaylodRequest, ExecutionEvent, SessionEntity, WorkspaceInitialization,
@@ -14,6 +15,7 @@ import {
   PasswordLockType,
   LockStatusUpdate,
   CodeGenLanguage,
+  ImportDocumentResponse,
 } from '@apicize/toolkit'
 import { useEffect, useState } from 'react'
 import "@fontsource/roboto-mono/latin-400.css"
@@ -128,6 +130,13 @@ const workspaceStore = new WorkspaceStore(
         relativePosition,
         dataType,
       }),
+    importDocument: (fileName: string, relativeToId: string | null, relativePosition: IndexedEntityPosition | null) =>
+      core.invoke<ImportDocumentResponse>('import_document', {
+        sessionId,
+        fileName,
+        relativeToId,
+        relativePosition,
+      }),
     delete: (entityType: EntityType, entityId: string) => core.invoke('delete', {
       sessionId,
       entityType,
@@ -193,6 +202,13 @@ const workspaceStore = new WorkspaceStore(
     ),
     copyTextToClipboard: (text: string) => core.invoke(
       'copy_text_to_clipboard', { text }
+    ),
+    selectSaveFileName: async (title, defaultFileName, filters) => {
+      const fileName = await dialog.save({ title, defaultPath: defaultFileName, filters })
+      return (typeof fileName === 'string' && fileName.length > 0) ? fileName : null
+    },
+    savePayloadToFile: (payloadRequest: ClipboardPaylodRequest, fileName: string) => core.invoke(
+      'save_payload_to_file', { sessionId, payloadRequest, fileName }
     ),
     getRequestBody: (requestId) => core.invoke<RequestBodyInfo>(
       'get_request_body', { sessionId, requestId }

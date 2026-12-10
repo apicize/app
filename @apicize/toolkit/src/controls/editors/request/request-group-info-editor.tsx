@@ -121,7 +121,7 @@ export const RequestGroupInfoEditor = observer(({ sx, group }: {
                             onClose={() => setShowGroupExecutionMenu(false)}
                             onOpen={() => setShowGroupExecutionMenu(true)}
                             onChange={e => {
-                                group.setMultiRunExecution(e.target.value as ExecutionConcurrency).catch(err => feedback.toastError(err))
+                                group.setMultiRunExecution(e.target.value).catch(err => feedback.toastError(err))
                             }}
                             title='Whether to execute mutiple group runs sequentially (one at a time) or concurrently'
                         >
@@ -147,7 +147,7 @@ export const RequestGroupInfoEditor = observer(({ sx, group }: {
                             onClose={() => setShowGroupItemExecutionMenu(false)}
                             onOpen={() => setShowGroupItemExecutionMenu(true)}
                             onChange={e => {
-                                group.setGroupConcurrency(e.target.value as ExecutionConcurrency).catch(err => feedback.toastError(err))
+                                group.setGroupConcurrency(e.target.value).catch(err => feedback.toastError(err))
                             }}
                         >
                             <MenuItem value={ExecutionConcurrency.Sequential}>Sequential</MenuItem>

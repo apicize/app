@@ -5,8 +5,11 @@ pub mod clipboard;
 pub mod codegeneration;
 pub mod dragdrop;
 pub mod error;
+pub mod import;
 pub mod navigation;
+pub mod openapi;
 pub mod pkce;
+pub mod postman;
 pub mod sessions;
 pub mod settings;
 pub mod trace;
@@ -316,12 +319,14 @@ async fn main() {
             save_data_set_file,
             copy_to_clipboard,
             copy_text_to_clipboard,
+            save_payload_to_file,
             clipboard_get_file_data,
             clipboard_write_text,
             clipboard_read_text,
             clipboard_write_image,
             clipboard_read_image,
             clipboard_paste_data,
+            import_document,
         ])
         .build(tauri::generate_context!())
         .expect("error building Apicize")
@@ -3434,6 +3439,30 @@ async fn copy_to_clipboard(
     }
 }
 
+/// Save a payload (e.g. response body preview) to the specified file
+#[tauri::command]
+async fn save_payload_to_file(
+    sessions_state: State<'_, SessionsState>,
+    workspaces_state: State<'_, WorkspacesState>,
+    settings_state: State<'_, SettingsState>,
+    session_id: &str,
+    payload_request: ClipboardPayloadRequest,
+    file_name: &str,
+) -> Result<(), ApicizeAppError> {
+    let workspaces = workspaces_state.workspaces.read().await;
+    let sessions = sessions_state.sessions.read().await;
+    let session = sessions.get_session(session_id)?;
+    let settings = settings_state.settings.read().await;
+    let info = workspaces.get_workspace_info(&session.workspace_id)?;
+
+    match info.get_clipboard_payload(payload_request, settings.editor_indent_size as usize)? {
+        Some(PersistableData::Text(data)) => fs::write(file_name, data)?,
+        Some(PersistableData::Binary(data)) => fs::write(file_name, data)?,
+        None => fs::write(file_name, [])?,
+    }
+    Ok(())
+}
+
 /// Copy arbitrary text (e.g. generated code) to the system clipboard.
 #[tauri::command]
 fn copy_text_to_clipboard(
@@ -3612,6 +3641,47 @@ async fn clipboard_paste_data(
     dispatch_save_state(&app, &sessions, &workspace_id, info, true);
 
     Ok((id, entity_type))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ImportDocumentResponse {
+    id: String,
+    entity_type: EntityType,
+    request_count: usize,
+}
+
+#[tauri::command]
+async fn import_document(
+    app: AppHandle,
+    sessions_state: State<'_, SessionsState>,
+    workspaces_state: State<'_, WorkspacesState>,
+    session_id: &str,
+    file_name: &str,
+    relative_to_id: Option<&str>,
+    relative_position: Option<IndexedEntityPosition>,
+) -> Result<ImportDocumentResponse, ApicizeAppError> {
+    let import = import::parse_document(&fs::read_to_string(file_name)?)?;
+    let request_count = import.request_count;
+
+    let sessions = sessions_state.sessions.read().await;
+    let session = sessions.get_session(session_id)?;
+    let workspace_id = session.workspace_id.clone();
+    let mut workspaces = workspaces_state.workspaces.write().await;
+
+    let (id, entity_type) =
+        workspaces.import_document(&workspace_id, relative_to_id, relative_position, import)?;
+
+    let info = workspaces.get_workspace_info_mut(&workspace_id)?;
+    info.navigation = Navigation::new(&info.workspace, &info.executions);
+
+    dispatch_save_state(&app, &sessions, &workspace_id, info, true);
+
+    Ok(ImportDocumentResponse {
+        id,
+        entity_type,
+        request_count,
+    })
 }
 
 #[derive(Clone, Serialize, Deserialize)]

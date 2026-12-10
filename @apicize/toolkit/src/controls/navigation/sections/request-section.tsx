@@ -7,6 +7,7 @@ import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import ContentCutIcon from '@mui/icons-material/ContentCut';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import ContentPasteIcon from '@mui/icons-material/ContentPaste';
+import ApiIcon from '@mui/icons-material/Api';
 import DeleteIcon from '@mui/icons-material/RemoveCircleOutline';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import { EntityType } from "../../../models/workspace/entity-type"
@@ -16,6 +17,7 @@ import { MenuPosition } from "../../../models/menu-position"
 import React, { useCallback, useMemo, useState } from "react"
 import { useWorkspace } from "../../../contexts/workspace.context"
 import { useFeedback } from "../../../contexts/feedback.context"
+import { useFileOperations } from "../../../contexts/file-operations.context"
 import { observer } from "mobx-react-lite"
 import { useApicizeSettings } from "../../../contexts/apicize-settings.context"
 import { NavigationRequestEntry } from "../../../models/navigation"
@@ -92,6 +94,7 @@ export const RequestSection = observer(({ includeHeader }: { includeHeader?: boo
     const workspace = useWorkspace()
     const feedback = useFeedback()
     const clipboard = useClipboard()
+    const fileOps = useFileOperations()
     const settings = useApicizeSettings()
 
     const [requestsMenu, setRequestsMenu] = useState<MenuPosition | undefined>()
@@ -234,6 +237,19 @@ export const RequestSection = observer(({ includeHeader }: { includeHeader?: boo
             .catch(err => feedback.toastError(err))
     }
 
+    const handleImport = (relativeToId: string | null, relativePosition: IndexedEntityPosition) => {
+        closeRequestMenu()
+        closeRequestsMenu()
+        fileOps.selectImportFile()
+            .then(fileName => {
+                if (fileName) {
+                    expandIfSectionTarget(relativeToId)
+                    return workspace.importDocument(fileName, relativeToId, relativePosition)
+                }
+            })
+            .catch(err => feedback.toastError(err))
+    }
+
     function RequestsMenu() {
         return (
             <Menu
@@ -268,6 +284,12 @@ export const RequestSection = observer(({ includeHeader }: { includeHeader?: boo
                         <ContentPasteIcon fontSize='inherit' />
                     </ListItemIcon>
                     <ListItemText disableTypography>Paste from Clipboard</ListItemText>
+                </MenuItem>
+                <MenuItem className='navigation-menu-item' sx={{ fontSize: 'inherit' }} onClick={() => handleImport(null, IndexedEntityPosition.Under)}>
+                    <ListItemIcon>
+                        <ApiIcon fontSize='inherit' />
+                    </ListItemIcon>
+                    <ListItemText disableTypography>Import OpenAPI / Swagger / Postman</ListItemText>
                 </MenuItem>
             </Menu>
         )
@@ -365,6 +387,16 @@ export const RequestSection = observer(({ includeHeader }: { includeHeader?: boo
                     <ContentPasteIcon fontSize='inherit' />
                 </ListItemIcon>
                 <ListItemText disableTypography>Paste from Clipboard</ListItemText>
+            </MenuItem>
+            <Divider />
+            <MenuItem
+                className='navigation-menu-item'
+                sx={{ fontSize: 'inherit' }}
+                onClick={() => handleImport(requestMenu.id, IndexedEntityPosition.After)}>
+                <ListItemIcon>
+                    <ApiIcon fontSize='inherit' />
+                </ListItemIcon>
+                <ListItemText disableTypography>Import OpenAPI / Swagger / Postman</ListItemText>
             </MenuItem>
         </Menu>
     }

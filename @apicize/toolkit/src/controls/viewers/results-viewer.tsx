@@ -7,7 +7,7 @@ import { SvgIconPropsColorOverrides, SxProps, Theme } from "@mui/material"
 import { ScienceOutlinedIcon, ViewListOutlinedIcon, ArticleOutlinedIcon, PreviewIcon } from '../../icons'
 import { OverridableStringUnion } from '@mui/types';
 import React from "react"
-import { ResultResponsePreview } from "./result/response-preview-viewer";
+import { canPreviewBody, ResultResponsePreview } from "./result/response-preview-viewer";
 import { ResultRawPreview } from "./result/response-raw-viewer";
 import { ResultInfoViewer } from "./result/result-info-viewer";
 import { ResponseHeadersViewer } from "./result/response-headers-viewer";
@@ -41,7 +41,9 @@ export const ResultsViewer = observer((
 
     const disableHeadersPanel = !selectedSummary?.hasResponseHeaders
     const disableText = (!selectedSummary?.responseBodyLength) || (selectedSummary.responseBodyLength === 0)
+    const response = detail?.entityType === 'request' ? detail.testContext.response : undefined
     const disablePreview = (!selectedSummary?.responseBodyLength) || (selectedSummary.responseBodyLength === 0 || selectedSummary.responseBodyLength > MAX_TEXT_RENDER_LENGTH)
+        || (!!response && !canPreviewBody(response.body, response.headers))
     // Code generation applies to individual requests only; groups have no URL.
     const disableCode = !selectedSummary?.url
 

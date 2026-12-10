@@ -537,7 +537,7 @@ export const DataSetEditor = observer(({ dataSet, sx }: { dataSet: EditableDataS
                                     onClose={() => setShowDataTypeMenu(false)}
                                     onOpen={() => setShowDataTypeMenu(true)}
                                     onChange={e => {
-                                        dataSet.setSourceType(e.target.value as DataSourceType).catch(err => feedback.toastError(err))
+                                        dataSet.setSourceType(e.target.value).catch(err => feedback.toastError(err))
                                     }}
                                 >
                                     <MenuItem key='data-type-json' value={DataSourceType.JSON}>JSON (Workbook)</MenuItem>

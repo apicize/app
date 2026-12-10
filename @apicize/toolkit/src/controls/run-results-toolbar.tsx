@@ -18,24 +18,25 @@ import { truncateResultName } from "../services/truncate-name";
 
 // Memoized component to display execution state icon
 const ExecutionStateIcon = React.memo(({ executionState }: { executionState: ExecutionState }) => {
-    const masked = executionState & (ExecutionState.success | ExecutionState.failure | ExecutionState.error)
-    switch (masked) {
-        case ExecutionState.success | ExecutionState.failure | ExecutionState.error:
-            return <SvgIcon fontSize='small'><ResultSuccessFailureErrorIcon /></SvgIcon>
-        case ExecutionState.success | ExecutionState.failure:
-            return <SvgIcon fontSize='small'><ResultSuccessFailureIcon /></SvgIcon>
-        case ExecutionState.success | ExecutionState.error:
-            return <SvgIcon fontSize='small'><ResultSuccessErrorIcon /></SvgIcon>
-        case ExecutionState.failure | ExecutionState.error:
-            return <SvgIcon fontSize='small'><ResultFailureErrorIcon /></SvgIcon>
-        case ExecutionState.success as number:
-            return <SvgIcon fontSize='small'><ResultSuccessIcon /></SvgIcon>
-        case ExecutionState.failure as number:
-            return <SvgIcon fontSize='small'><ResultFailureIcon /></SvgIcon>
-        case ExecutionState.error as number:
-            return <SvgIcon fontSize='small'><ResultErrorIcon /></SvgIcon>
-        default:
-            return null
+    const hasSuccess = (executionState & ExecutionState.success) !== 0
+    const hasFailure = (executionState & ExecutionState.failure) !== 0
+    const hasError = (executionState & ExecutionState.error) !== 0
+    if (hasSuccess && hasFailure && hasError) {
+        return <SvgIcon fontSize='small'><ResultSuccessFailureErrorIcon /></SvgIcon>
+    } else if (hasSuccess && hasFailure) {
+        return <SvgIcon fontSize='small'><ResultSuccessFailureIcon /></SvgIcon>
+    } else if (hasSuccess && hasError) {
+        return <SvgIcon fontSize='small'><ResultSuccessErrorIcon /></SvgIcon>
+    } else if (hasFailure && hasError) {
+        return <SvgIcon fontSize='small'><ResultFailureErrorIcon /></SvgIcon>
+    } else if (hasSuccess) {
+        return <SvgIcon fontSize='small'><ResultSuccessIcon /></SvgIcon>
+    } else if (hasFailure) {
+        return <SvgIcon fontSize='small'><ResultFailureIcon /></SvgIcon>
+    } else if (hasError) {
+        return <SvgIcon fontSize='small'><ResultErrorIcon /></SvgIcon>
+    } else {
+        return null
     }
 }, (prev, next) => prev.executionState === next.executionState)
 

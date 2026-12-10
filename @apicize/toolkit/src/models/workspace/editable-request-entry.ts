@@ -168,7 +168,7 @@ export abstract class EditableRequestEntry extends Editable {
             case 'complete':
             case 'reset':
                 this.applyExecution(event)
-                this.isRunning = (event.executionState & ExecutionState.testStarted) == ExecutionState.testStarted as number
+                this.isRunning = (event.executionState as ExecutionState & ExecutionState.testStarted) == ExecutionState.testStarted
                 break
             case 'testStarted':
                 break
