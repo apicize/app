@@ -32,6 +32,7 @@
     "site:build": "yarn generate-docs && rimraf ./.dist-site && astro build",
     "test:e2e": "yarn workspace apicize-e2e test",
     "test:chaos": "yarn workspace apicize-e2e chaos",
+    "test:chaos:multi": "yarn workspace apicize-e2e chaos:multi",
     "test:e2e:full": "yarn build:prod && yarn workspace apicize-e2e test:full"
   },
   "devDependencies": {
@@ -59,5 +60,5 @@
     "unist-util-visit": "^5.0.0"
   },
   "packageManager": "yarn@4.18.1",
-  "version": "0.50.0"
+  "version": "0.51.0"
 }

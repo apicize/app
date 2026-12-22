@@ -53,7 +53,7 @@ use std::{
 };
 use tauri::async_runtime::RwLock;
 use tauri::{
-    AppHandle, Emitter, LogicalSize, Manager, PhysicalSize, State, WebviewWindowBuilder, Wry,
+    AppHandle, Emitter, LogicalSize, Manager, State, WebviewWindowBuilder, Wry,
 };
 use tokio_util::sync::CancellationToken;
 use trace::{ReqwestEvent, ReqwestLogger};
@@ -851,11 +851,7 @@ fn position_window_builder<'a>(
     if let Some(id) = &session_id
         && let Some(w) = app.get_webview_window(id)
     {
-        let factor = if let Ok(Some(monitor)) = app.primary_monitor() {
-            monitor.scale_factor()
-        } else {
-            1.0
-        };
+        let factor = w.scale_factor().unwrap_or(1.0);
 
         let mut result: WebviewWindowBuilder<'a, Wry, AppHandle> = builder;
         // If opening from an existing session, position at a 64 pixel offset
@@ -873,26 +869,23 @@ fn position_window_builder<'a>(
     }
 
     // If opening window without referencing existing session, open at 80% of monitor size
-    let width: u32;
-    let height: u32;
-    let margin: PhysicalSize<f64>;
-    if let Ok(Some(monitor)) = app.primary_monitor() {
-        let factor = monitor.scale_factor();
-        width = monitor.size().width;
-        height = monitor.size().height;
-        margin = PhysicalSize::new(
-            f64::from(width) / (5.0 * factor),
-            f64::from(height) / (5.0 * factor),
-        );
+    // Wayland has no primary monitor, so fall back to the first available one
+    let monitor = app.primary_monitor().ok().flatten().or_else(|| {
+        app.available_monitors()
+            .ok()
+            .and_then(|m| m.into_iter().next())
+    });
+    // Monitor size is physical, inner_size expects logical
+    let size: LogicalSize<f64> = if let Some(monitor) = monitor {
+        let logical = monitor.size().to_logical::<f64>(monitor.scale_factor());
+        LogicalSize::new(logical.width * 0.8, logical.height * 0.8)
     } else {
-        width = 1000;
-        height = 800;
-        margin = PhysicalSize::new(64.0, 64.0);
-    }
+        LogicalSize::new(1200.0, 800.0)
+    };
 
     builder
-        .inner_size(f64::from(width), f64::from(height))
-        .prevent_overflow_with_margin(margin)
+        .inner_size(size.width, size.height)
+        .prevent_overflow()
         .center()
 }
 

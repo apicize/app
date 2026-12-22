@@ -1,5 +1,12 @@
 # Change Log
 
+# 0.51.0
+
+* Fix new window sizing on Wayland, where no primary monitor is reported, and size new windows to 80% of the monitor in logical pixels
+* Position windows opened from an existing window using that window's scale factor
+* Fix a stale request/group selection, and a possible "invalid request" error, when the selection or workbook changes before the previous selection finishes loading
+* Add a multi-window chaos test (`yarn test:chaos:multi`) and start/stop the test API around chaos runs
+
 # 0.50.0
 
 * Add OpenAPI/Postman import

@@ -102,6 +102,9 @@ export class WorkspaceStore implements EditableEntityContext {
     } as Navigation
 
     @observable accessor activeSelection: ActiveSelection | null = null
+    // Incremented on each selection change or workspace (re)initialization so that
+    // an in-flight performChangeActive can detect it has been superseded
+    private activeSelectionGeneration = 0
     @observable accessor activeParameters: ActiveParameters | null = null
 
     // Code generation selection is a workspace-wide preference so that choosing
@@ -240,6 +243,7 @@ export class WorkspaceStore implements EditableEntityContext {
         this.disposeDataSetModels()
         this.expandedItems = initialization.session.expandedItems ?? []
         // Clear the active selection so that it is regenerated from the (re)loaded workspace
+        this.activeSelectionGeneration++
         this.activeSelection = null
         if (initialization.session.activeEntity) {
             this.performChangeActive(
@@ -354,8 +358,12 @@ export class WorkspaceStore implements EditableEntityContext {
     }
 
     performChangeActive(type: EntityType, id: string, onChange?: () => void) {
+        const generation = ++this.activeSelectionGeneration
+        const isStale = () => generation !== this.activeSelectionGeneration
         this.generateActiveSelection(id, type)
             .then((selection) => {
+                // A newer selection or workspace initialization has superseded this one
+                if (isStale()) return
                 runInAction(() => {
                     this.mode = WorkspaceMode.Normal
                     // Trigger request body update when retrieving a request
@@ -366,7 +374,7 @@ export class WorkspaceStore implements EditableEntityContext {
                                     selection.initializeBody(bodyInfo)
                                 })
                             })
-                            .catch(err1 => this.feedback.toastError(err1))
+                            .catch(err1 => { if (!isStale()) this.feedback.toastError(err1) })
                     }
                     this.activeSelection = selection
                     if (onChange) {
@@ -378,7 +386,7 @@ export class WorkspaceStore implements EditableEntityContext {
                     }).catch(err1 => console.error(`Error on updateActiveEntity: ${err1}`))
                 })
             })
-            .catch(err => this.feedback.toastError(err))
+            .catch(err => { if (!isStale()) this.feedback.toastError(err) })
 
     }
 

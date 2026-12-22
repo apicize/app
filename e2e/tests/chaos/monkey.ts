@@ -12,6 +12,11 @@ import { getSessionId, invoke } from '../helpers/app'
  * predictably. A shadow model tracks what the UI *should* look like (tree
  * contents, Test/Setup script mode, requests the monkey created) and is
  * compared against both the rendered UI and the backend state.
+ *
+ * With more than one window (MonkeyMode.windows), extra windows are opened on
+ * the same workspace and each step acts in a randomly chosen window. Invariants
+ * and checkpoints are checked in every window, and edits made in one window
+ * (add, delete, save) must show up in the others.
  ******************************************************************************/
 
 export const DEMO_DIR = path.resolve(__dirname, '../../../app/src-tauri/help/demo')
@@ -469,23 +474,45 @@ interface Selection {
   id?: string
 }
 
+/** Workbook state, shared by every window (they all edit the same workspace) */
 interface Model {
   /** Expected paths in the Requests section (multiset: duplicates allowed) */
   requestPaths: string[]
-  selected?: Selection
-  /** Test Script tab mode, shared across requests */
-  scriptMode: 'test' | 'setup'
   /** Names of requests the monkey created (at the top level of Requests) */
   created: string[]
   /** Counter used for unique names/markers */
   counter: number
 }
 
+/** A window (session) the monkey drives, with its own UI state */
+interface ChaosWindow {
+  label: string
+  /** WebDriver window handle */
+  handle: string
+  /** Tauri window label, which is also the backend session ID */
+  sessionId: string
+  selected?: Selection
+  /** Test Script tab mode, shared across requests within a window */
+  scriptMode: 'test' | 'setup'
+}
+
+/** How the monkey is run: number of windows, and how to reproduce a run */
+export interface MonkeyMode {
+  /** Windows open on the same workbook; actions are interleaved between them */
+  windows: number
+  /** Command that runs this spec, used in reproduce hints */
+  command: string
+  /** Report file name prefix */
+  reportName: string
+}
+
+const SINGLE_WINDOW: MonkeyMode = { windows: 1, command: 'yarn test:chaos', reportName: 'chaos' }
+
 interface Action {
   name: string
   weight: number
-  /** Whether the action applies to the current model state */
-  when?: (m: Model) => boolean
+  /** Whether the action applies to the shared model and the acting window's state */
+  when?: (m: Model, w: ChaosWindow) => boolean
   /** Perform the action and verify its specific expectations; returns a short description */
   run: () => Promise<string>
 }
@@ -511,19 +538,27 @@ export interface ChaosReport {
 
 export class ChaosMonkey {
   readonly rng: Rng
-  private sessionId = ''
   private model: Model
+  private readonly windows: ChaosWindow[] = []
+  /** The window the current action acts in */
+  private win!: ChaosWindow
+  /** Handle WebDriver is currently switched to */
+  private activeHandle = ''
   private readonly entriesByPath = new Map<string, DemoEntry>()
   private readonly report: ChaosReport
   private readonly actions: Action[]
 
-  constructor(private readonly options: ChaosOptions, private readonly workbook: Workbook) {
+  constructor(
+    private readonly options: ChaosOptions,
+    private readonly workbook: Workbook,
+    private readonly mode: MonkeyMode = SINGLE_WINDOW
+  ) {
     this.rng = new Rng(options.seed)
     for (const e of workbook.entries) {
       // First entry wins, matching how clickNav resolves duplicate paths
       if (!this.entriesByPath.has(e.path)) this.entriesByPath.set(e.path, e)
     }
-    this.model = { requestPaths: [], scriptMode: 'test', created: [], counter: 0 }
+    this.model = { requestPaths: [], created: [], counter: 0 }
     this.report = {
       seed: options.seed,
       steps: options.steps,
@@ -541,40 +576,124 @@ export class ChaosMonkey {
     return `CHAOS_SEED=${this.options.seed} CHAOS_STEPS=${this.options.steps} CHAOS_CHECKPOINT_EVERY=${this.options.checkpointEvery}`
   }
 
-  /** Open the workbook and capture the baseline tree */
+  get command(): string {
+    return this.mode.command
+  }
+
+  /** Open the workbook (plus any extra windows on it) and capture the baseline tree */
   async start(): Promise<void> {
-    this.sessionId = await getSessionId()
-    await invoke('open_workspace', { fileName: this.workbook.fileName, sessionId: this.sessionId, openInNewSession: false })
-    await waitFor(async () => exec(() => !!document.querySelector('#navigation')), 20_000, 'Navigation tree did not render')
+    const first: ChaosWindow = {
+      label: 'window 1',
+      handle: await browser.getWindowHandle(),
+      sessionId: await getSessionId(),
+      scriptMode: 'test',
+    }
+    this.windows.push(first)
+    this.win = first
+    this.activeHandle = first.handle
+    await invoke('open_workspace', { fileName: this.workbook.fileName, sessionId: first.sessionId, openInNewSession: false })
+    this.model.requestPaths = this.workbook.entries.map((e) => e.path).sort()
+    await this.prepareWindow()
+
+    // Extra windows are new sessions on the same workspace (as "New Window" does)
+    for (let i = 2; i <= this.mode.windows; i++) {
+      const known = await browser.getWindowHandles()
+      const sessionId = await invoke<string>('clone_workspace', { currentSessionId: first.sessionId })
+      let handle = ''
+      await waitFor(
+        async () => {
+          for (const h of await browser.getWindowHandles()) {
+            if (known.includes(h)) continue
+            await browser.switchToWindow(h)
+            this.activeHandle = h
+            if ((await getSessionId()) === sessionId) {
+              handle = h
+              return true
+            }
+          }
+          return false
+        },
+        15_000,
+        `Window for cloned session "${sessionId}" did not open`
+      )
+      const w: ChaosWindow = { label: `window ${i}`, handle, sessionId, scriptMode: 'test' }
+      this.windows.push(w)
+      this.win = w
+      await this.prepareWindow()
+    }
+    await this.useWindow(first)
+  }
+
+  /** Wait for the current window to render the workbook and match the file */
+  private async prepareWindow(): Promise<void> {
+    const where = this.windows.length > 1 ? ` in ${this.win.label}` : ''
+    await waitFor(async () => exec(() => !!document.querySelector('#navigation')), 20_000, `Navigation tree did not render${where}`)
     await installInstrumentation()
     await expandAll()
-    await waitFor(async () => (await navItems()).some((i) => i.path.startsWith(REQUESTS + SEP)), 15_000, 'Requests did not render')
+    await waitFor(async () => (await navItems()).some((i) => i.path.startsWith(REQUESTS + SEP)), 15_000, `Requests did not render${where}`)
 
-    const expected = this.workbook.entries.map((e) => e.path).sort()
+    const expected = this.model.requestPaths
     const actual = await this.renderedRequestPaths()
     if (JSON.stringify(expected) !== JSON.stringify(actual)) {
-      throw new Violation(`Demo workbook tree does not match the file.\nExpected: ${expected.join(', ')}\nRendered: ${actual.join(', ')}`)
+      throw new Violation(`Demo workbook tree${where} does not match the file.\nExpected: ${expected.join(', ')}\nRendered: ${actual.join(', ')}`)
     }
-    this.model.requestPaths = expected
     await drainPageState()
+  }
+
+  /** Switch WebDriver (and the monkey's acting window) to the given window */
+  private async useWindow(w: ChaosWindow): Promise<void> {
+    if (this.activeHandle !== w.handle) {
+      await browser.switchToWindow(w.handle)
+      this.activeHandle = w.handle
+    }
+    this.win = w
+  }
+
+  /** Run fn in each window other than the acting one, then switch back */
+  private async inOtherWindows(fn: (w: ChaosWindow) => Promise<void>): Promise<void> {
+    const actor = this.win
+    try {
+      for (const w of this.windows) {
+        if (w === actor) continue
+        await this.useWindow(w)
+        await fn(w)
+      }
+    } finally {
+      await this.useWindow(actor)
+    }
+  }
+
+  /** Run fn in every window, ending back in the acting one */
+  private async inEveryWindow(fn: (w: ChaosWindow) => Promise<void>): Promise<void> {
+    await fn(this.win)
+    await this.inOtherWindows(fn)
+  }
+
+  /** Prefix for messages about a specific window (empty with a single window) */
+  private where(w: ChaosWindow = this.win): string {
+    return this.windows.length > 1 ? `[${w.label}] ` : ''
   }
 
   /** Run the configured number of random steps, checkpointing periodically */
   async run(): Promise<void> {
     for (let step = 1; step <= this.options.steps; step++) {
-      const available = this.actions.filter((a) => !a.when || a.when(this.model))
+      // Only consume randomness for the window choice when there is one, so
+      // single-window seeds replay as before
+      const w = this.windows.length > 1 ? this.rng.pick(this.windows) : this.windows[0]
+      await this.useWindow(w)
+      const available = this.actions.filter((a) => !a.when || a.when(this.model, w))
       const action = this.weightedPick(available)
       const started = Date.now()
       let detail = ''
       try {
-        detail = await action.run()
+        detail = this.where(w) + (await action.run())
         await this.checkGlobalInvariants()
         if (step % this.options.checkpointEvery === 0) {
           detail += ' | checkpoint ok'
           await this.checkpoint()
         }
       } catch (e) {
-        await this.fail(step, action.name, e)
+        await this.fail(step, this.where(w) + action.name, e)
       }
       this.report.history.push({ step, action: action.name, detail, ms: Date.now() - started })
       this.report.actionCounts[action.name] = (this.report.actionCounts[action.name] ?? 0) + 1
@@ -590,7 +709,7 @@ export class ChaosMonkey {
 
   writeReport(): string {
     fs.mkdirSync(REPORT_DIR, { recursive: true })
-    const file = path.join(REPORT_DIR, `chaos-${this.options.seed}.json`)
+    const file = path.join(REPORT_DIR, `${this.mode.reportName}-${this.options.seed}.json`)
     fs.writeFileSync(file, JSON.stringify(this.report, null, 2))
     return file
   }
@@ -603,42 +722,60 @@ export class ChaosMonkey {
    * Invariants
    ****************************************************************************/
 
-  /** Checked after every action */
+  /** Checked after every action, in every window */
   private async checkGlobalInvariants(): Promise<void> {
-    const page = await drainPageState()
-    if (!page.installed) {
-      throw new Violation('Webview reloaded unexpectedly (instrumentation lost)')
-    }
-    this.report.toasts.push(...page.toasts)
-    if (page.errors.length > 0) {
-      throw new Violation(`Uncaught error(s) in the webview:\n  ${page.errors.join('\n  ')}`)
-    }
-    const errorToasts = page.toasts.filter((t) => t.severity === 'error')
-    if (errorToasts.length > 0) {
-      throw new Violation(`Error toast(s) shown: ${errorToasts.map((t) => `"${t.text}"`).join(', ')}`)
-    }
-    if (!(await exec(() => !!document.querySelector('#navigation')))) {
-      throw new Violation('Navigation tree is no longer rendered')
-    }
-    if (await confirmDialogOpen()) {
-      throw new Violation('A confirmation dialog is open that no action asked for')
-    }
+    await this.inEveryWindow(async (w) => {
+      const where = this.where(w)
+      const page = await drainPageState()
+      if (!page.installed) {
+        throw new Violation(`${where}Webview reloaded unexpectedly (instrumentation lost)`)
+      }
+      this.report.toasts.push(...page.toasts)
+      if (page.errors.length > 0) {
+        throw new Violation(`${where}Uncaught error(s) in the webview:\n  ${page.errors.join('\n  ')}`)
+      }
+      const errorToasts = page.toasts.filter((t) => t.severity === 'error')
+      if (errorToasts.length > 0) {
+        throw new Violation(`${where}Error toast(s) shown: ${errorToasts.map((t) => `"${t.text}"`).join(', ')}`)
+      }
+      if (!(await exec(() => !!document.querySelector('#navigation')))) {
+        throw new Violation(`${where}Navigation tree is no longer rendered`)
+      }
+      if (await confirmDialogOpen()) {
+        throw new Violation(`${where}A confirmation dialog is open that no action asked for`)
+      }
+    })
   }
 
-  /** Heavier consistency checks between the model, the rendered tree and the backend */
+  /** Heavier consistency checks between the model, the rendered trees and the backend */
   private async checkpoint(): Promise<void> {
+    // Executions started in one window must finish in all of them
     await waitFor(async () => {
-      await expandAll()
-      return !(await anythingRunning())
+      let running = false
+      await this.inEveryWindow(async () => {
+        await expandAll()
+        running = running || (await anythingRunning())
+      })
+      return !running
     }, 120_000, 'Executions did not finish (app appears stuck running)', 500)
 
-    const actual = await this.renderedRequestPaths()
     const expected = [...this.model.requestPaths].sort()
-    if (JSON.stringify(expected) !== JSON.stringify(actual)) {
-      const missing = expected.filter((p) => !actual.includes(p))
-      const extra = actual.filter((p) => !expected.includes(p))
-      throw new Violation(`Request tree diverged from the model. Missing: [${missing.join(', ')}] Unexpected: [${extra.join(', ')}]`)
-    }
+    await this.inEveryWindow(async (w) => {
+      const actual = await this.renderedRequestPaths()
+      if (JSON.stringify(expected) !== JSON.stringify(actual)) {
+        const missing = expected.filter((p) => !actual.includes(p))
+        const extra = actual.filter((p) => !expected.includes(p))
+        throw new Violation(`${this.where(w)}Request tree diverged from the model. Missing: [${missing.join(', ')}] Unexpected: [${extra.join(', ')}]`)
+      }
+      // Actions in one window must not change what another window has selected
+      if (this.windows.length > 1 && w.selected) {
+        const title = await editorTitle()
+        const expectedTitle = w.selected.name || '(Unnamed)'
+        if (!title.startsWith(expectedTitle)) {
+          throw new Violation(`${this.where(w)}Editor shows "${title}", expected the selected "${w.selected.path}"`)
+        }
+      }
+    })
 
     // The backend must agree with the tree about every demo entity's name
     for (const entry of this.workbook.entries) {
@@ -649,11 +786,14 @@ export class ChaosMonkey {
     }
   }
 
-  /** At the end, every deterministic request/group must still pass */
+  /** At the end, every deterministic request/group must still pass (in every window) */
   private async finalVerification(): Promise<void> {
-    for (const p of ['Requests / Math', 'Requests / Image Rotation', 'Requests / CRUD Operations (REST)']) {
-      await this.selectPath(p)
-      await this.runSelectedAndVerify(true)
+    for (const w of this.windows) {
+      await this.useWindow(w)
+      for (const p of ['Requests / Math', 'Requests / Image Rotation', 'Requests / CRUD Operations (REST)']) {
+        await this.selectPath(p)
+        await this.runSelectedAndVerify(true)
+      }
     }
     await this.checkGlobalInvariants()
   }
@@ -668,7 +808,7 @@ export class ChaosMonkey {
 
   private async backendEntity(entry: { id: string; kind: 'request' | 'group' }): Promise<any> {
     const result: any = await invoke('get', {
-      sessionId: this.sessionId,
+      sessionId: this.win.sessionId,
       entityType: entry.kind === 'request' ? 2 : 3,
       entityId: entry.id,
     })
@@ -708,7 +848,7 @@ export class ChaosMonkey {
     const kind = this.kindOf(itemPath)
     const expected = name.length > 0 ? name : '(Unnamed)'
     await waitFor(async () => (await editorTitle()).startsWith(expected), 5_000, `Editor did not switch to "${itemPath}" (title "${await editorTitle()}")`)
-    this.model.selected = { path: itemPath, name, kind, id: this.entriesByPath.get(itemPath)?.id }
+    this.win.selected = { path: itemPath, name, kind, id: this.entriesByPath.get(itemPath)?.id }
   }
 
   private async currentRequestPanelTitle(): Promise<string> {
@@ -717,7 +857,7 @@ export class ChaosMonkey {
 
   /** Run the selected request/group and, if deterministic, require all tests to pass */
   private async runSelectedAndVerify(requireOracle = false): Promise<string> {
-    const sel = this.model.selected!
+    const sel = this.win.selected!
     if (await isShown('button[value="Clear"]')) {
       await clickSelector('button[value="Clear"]')
       await waitFor(async () => !(await isShown('button[value="Clear"]')), 5_000, 'Clear did not remove results')
@@ -758,10 +898,10 @@ export class ChaosMonkey {
     return ok
   }
 
-  private isRequest = (m: Model) => m.selected?.kind === 'request'
-  private isGroup = (m: Model) => m.selected?.kind === 'group'
-  private isRequestOrGroup = (m: Model) => m.selected?.kind === 'request' || m.selected?.kind === 'group'
-  private isDemoRequest = (m: Model) => m.selected?.kind === 'request' && !!m.selected.id
+  private isRequest = (_m: Model, w: ChaosWindow) => w.selected?.kind === 'request'
+  private isGroup = (_m: Model, w: ChaosWindow) => w.selected?.kind === 'group'
+  private isRequestOrGroup = (_m: Model, w: ChaosWindow) => w.selected?.kind === 'request' || w.selected?.kind === 'group'
+  private isDemoRequest = (_m: Model, w: ChaosWindow) => w.selected?.kind === 'request' && !!w.selected.id
 
   /****************************************************************************
    * Actions
@@ -825,7 +965,7 @@ export class ChaosMonkey {
           await waitFor(async () => isTabPressed(panel), 3_000, `Request panel "${panel}" was not selected`)
           if (panel === 'Test Script') {
             // The Test Script tab must reopen in whichever mode was last chosen
-            await this.expectScriptMode(this.model.scriptMode)
+            await this.expectScriptMode(this.win.scriptMode)
           } else {
             await waitFor(async () => (await this.currentRequestPanelTitle()) === panel, 3_000, `Editor title does not show panel "${panel}"`)
           }
@@ -838,10 +978,10 @@ export class ChaosMonkey {
         when: this.isRequest,
         run: async () => {
           await clickEditorTab('Test Script')
-          await this.expectScriptMode(this.model.scriptMode)
+          await this.expectScriptMode(this.win.scriptMode)
           const mode = this.rng.pick(['test', 'setup'] as const)
           await clickSelector(`#request-test-container button[aria-label="${mode}"], #request-setup-container button[aria-label="${mode}"]`)
-          this.model.scriptMode = mode
+          this.win.scriptMode = mode
           await this.expectScriptMode(mode)
           return mode
         },
@@ -875,7 +1015,7 @@ export class ChaosMonkey {
         weight: 3,
         when: this.isRequestOrGroup,
         run: async () => {
-          const from = this.model.selected!.path
+          const from = this.win.selected!.path
           const button = (await isShown('button[value="Multi"]')) ? 'button[value="Multi"]' : 'button[value="Run"]'
           await clickSelector(button)
           const visible = (await settleTree()).filter((i) => i.visible && i.path !== from)
@@ -892,7 +1032,7 @@ export class ChaosMonkey {
         weight: 3,
         when: this.isGroup,
         run: async () => {
-          const sel = this.model.selected!
+          const sel = this.win.selected!
           const button = (await isShown('button[value="Multi"]')) ? 'button[value="Multi"]' : 'button[value="Run"]'
           await clickSelector(button)
           await browser.pause(this.rng.int(0, 400))
@@ -910,7 +1050,7 @@ export class ChaosMonkey {
           if (await isShown('button[value="Cancel"]')) return 'running, not clearing'
           await clickSelector('button[value="Clear"]')
           await waitFor(async () => !(await isShown('button[value="Clear"]')), 5_000, 'Clear did not remove the results')
-          return `cleared ${this.model.selected!.path}`
+          return `cleared ${this.win.selected!.path}`
         },
       },
       {
@@ -947,10 +1087,10 @@ export class ChaosMonkey {
         weight: 4,
         when: this.isDemoRequest,
         run: async () => {
-          const sel = this.model.selected!
+          const sel = this.win.selected!
           await clickEditorTab('Test Script')
-          await this.expectScriptMode(this.model.scriptMode)
-          const mode = this.model.scriptMode
+          await this.expectScriptMode(this.win.scriptMode)
+          const mode = this.win.scriptMode
           const marker = `chaos-${this.options.seed}-${++this.model.counter}`
           const container = mode === 'test' ? '#request-test-container' : '#request-setup-container'
           const scriptOf = async () => {
@@ -988,7 +1128,7 @@ export class ChaosMonkey {
         weight: 3,
         when: this.isDemoRequest,
         run: async () => {
-          const sel = this.model.selected!
+          const sel = this.win.selected!
           const entry = { id: sel.id!, kind: 'request' as const }
           const tempName = `${sel.name} ~${++this.model.counter}`
           const tempPath = sel.path.split(SEP).slice(0, -1).concat(tempName).join(SEP)
@@ -1033,7 +1173,18 @@ export class ChaosMonkey {
           await waitFor(async () => (await navItems()).some((i) => i.path === p), 5_000, `New request "${p}" did not appear in the tree`)
           this.model.created.push(name)
           this.model.requestPaths.push(p)
-          this.model.selected = { path: p, name, kind: 'request' }
+          this.win.selected = { path: p, name, kind: 'request' }
+          // Other windows on the workbook must show it too (when their Requests section is rendered)
+          await this.inOtherWindows(async (w) => {
+            await waitFor(
+              async () => {
+                const items = await navItems()
+                return items.some((i) => i.path === p) || !items.some((i) => i.path.startsWith(REQUESTS + SEP))
+              },
+              5_000,
+              `${this.where(w)}New request "${p}" did not appear in the tree`
+            )
+          })
           return `added ${p}`
         },
       },
@@ -1058,7 +1209,22 @@ export class ChaosMonkey {
             await waitFor(async () => !(await navItems()).some((i) => i.path === p), 5_000, `Deleted "${p}" is still in the tree`)
             this.model.created = this.model.created.filter((c) => c !== name)
             this.model.requestPaths.splice(this.model.requestPaths.indexOf(p), 1)
-            this.model.selected = undefined
+            this.win.selected = undefined
+            // Other windows must drop it from their tree, and close it if they had it open
+            await this.inOtherWindows(async (w) => {
+              await waitFor(async () => !(await navItems()).some((i) => i.path === p), 5_000, `${this.where(w)}Deleted "${p}" is still in the tree`)
+              if (w.selected?.path === p) {
+                w.selected = undefined
+                await waitFor(
+                  async () => {
+                    const title = await editorTitle()
+                    return title !== name && !title.startsWith(`${name} - `)
+                  },
+                  5_000,
+                  `${this.where(w)}Editor still shows deleted "${p}"`
+                )
+              }
+            })
             return `deleted ${p}`
           }
           await browser.pause(300)
@@ -1076,9 +1242,9 @@ export class ChaosMonkey {
           await clickSelector('button[title="Settings"]')
           await waitFor(async () => !(await isShown('button[aria-label="workspace defaults"]')), 5_000, 'Settings did not close')
           // Closing settings returns to the previously selected entity's editor
-          if (this.model.selected) {
-            const expected = this.model.selected.name || '(Unnamed)'
-            await waitFor(async () => (await editorTitle()).startsWith(expected), 5_000, `Closing settings did not return to "${this.model.selected.path}"`)
+          if (this.win.selected) {
+            const expected = this.win.selected.name || '(Unnamed)'
+            await waitFor(async () => (await editorTitle()).startsWith(expected), 5_000, `Closing settings did not return to "${this.win.selected.path}"`)
           }
           return 'settings'
         },
@@ -1090,9 +1256,9 @@ export class ChaosMonkey {
           await clickSelector('button[title="Help"]')
           await browser.pause(300)
           await clickSelector('button[title="Help"]')
-          if (this.model.selected) {
-            const expected = this.model.selected.name || '(Unnamed)'
-            await waitFor(async () => (await editorTitle()).startsWith(expected), 5_000, `Closing help did not return to "${this.model.selected.path}"`)
+          if (this.win.selected) {
+            const expected = this.win.selected.name || '(Unnamed)'
+            await waitFor(async () => (await editorTitle()).startsWith(expected), 5_000, `Closing help did not return to "${this.win.selected.path}"`)
           }
           return 'help'
         },
@@ -1123,11 +1289,14 @@ export class ChaosMonkey {
             }
           }
           if (declined) return 'save declined at confirmation'
-          await waitFor(
-            async () => !(await invoke<boolean>('get_dirty', { sessionId: this.sessionId })),
-            5_000,
-            'Workbook still dirty after Ctrl+S'
-          )
+          // Every window is on the same workspace, so all of them see the save
+          for (const w of this.windows) {
+            await waitFor(
+              async () => !(await invoke<boolean>('get_dirty', { sessionId: w.sessionId })),
+              5_000,
+              `${this.where(w)}Workbook still dirty after Ctrl+S`
+            )
+          }
           return 'saved'
         },
       },
@@ -1185,7 +1354,7 @@ export class ChaosMonkey {
     let screenshot: string | undefined
     try {
       fs.mkdirSync(REPORT_DIR, { recursive: true })
-      screenshot = path.join(REPORT_DIR, `chaos-${this.options.seed}-step-${step}.png`)
+      screenshot = path.join(REPORT_DIR, `${this.mode.reportName}-${this.options.seed}-step-${step}.png`)
       await browser.saveScreenshot(screenshot)
     } catch {
       screenshot = undefined
@@ -1198,7 +1367,7 @@ export class ChaosMonkey {
     throw new Error(
       `Chaos violation at step ${step} (${action}): ${message}\n` +
         `Recent actions:\n${recent}\n` +
-        `Reproduce with: ${this.reproduceHint} yarn test:chaos`
+        `Reproduce with: ${this.reproduceHint} ${this.mode.command}`
     )
   }
 }

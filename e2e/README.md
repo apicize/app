@@ -119,7 +119,7 @@ scenario/authorization so it runs against the docker API). It is not part of
 the default suite.
 
 ```bash
-# with the docker API up and the release binary built
+# with the release binary built (starts and stops the docker API)
 yarn test:chaos                              # from the repo root
 yarn chaos                                   # or from e2e/
 CHAOS_SEED=42 CHAOS_STEPS=300 yarn chaos     # replay / lengthen a run
@@ -155,6 +155,30 @@ the end.
 Each run writes `chaos-reports/chaos-<seed>.json` (action history, counts,
 toasts seen) and, on a violation, a screenshot. The failure message includes
 the last actions and the command to reproduce it.
+
+### Multi-window
+
+```bash
+yarn test:chaos:multi                        # from the repo root
+yarn chaos:multi                             # or from e2e/
+```
+
+`tests/chaos/chaos-multi-window.spec.ts` opens a second window on the same
+workspace (as "New Window" does) and runs the same monkey with each step acting
+in a randomly chosen window. WebDriver drives one window at a time, so actions
+are interleaved rather than parallel, but executions started in one window keep
+running while the monkey acts in the other. On top of the single-window checks:
+
+- the per-action invariants (errors, toasts, dialogs) are checked in both windows;
+- a request added or deleted in one window appears in / disappears from the
+  other, and a window that had a deleted request open stops showing it;
+- Ctrl+S in either window clears the dirty flag for both sessions;
+- at checkpoints, both trees match the model, nothing is running in either
+  window, and each window still shows the entity it last selected;
+- the final deterministic runs are repeated in each window.
+
+Selection and the Test/Setup mode are tracked per window. Reports are written
+as `chaos-reports/chaos-multi-<seed>.json`.
 
 > WebKitWebDriver drops repeated characters (`//` → `/`) when a string is sent
 > in one `keys()`/`setValue()` call, so the monkey types character by character
