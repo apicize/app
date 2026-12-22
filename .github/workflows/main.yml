@@ -7,6 +7,8 @@ on:
   push:
     branches:
       - 'release'
+      - 'dev'
+      - 'rc'
     tags:
       - 'v*'
   workflow_dispatch:
@@ -25,10 +27,11 @@ jobs:
   setup:
     name: Setup Build
     runs-on: ubuntu-22.04
-    # Publishing derives the version from a v* tag, so only run setup (and the
-    # downstream publish job that needs it) for tags or manual dispatch. Pushes
-    # to the release branch run lint + e2e only.
-    if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
+    # Release builds derive the version from a v* tag; pushes to the dev and rc
+    # branches publish dev and rc builds. Only run setup (and the downstream
+    # publish job that needs it) for those or manual dispatch. Pushes to the
+    # release branch run lint + e2e only.
+    if: ${{ startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/rc' || github.event_name == 'workflow_dispatch' }}
     outputs:
       version: ${{ steps.get-version.outputs.version }}
       display_version: ${{ steps.get-version.outputs.display_version }}
@@ -48,7 +51,15 @@ jobs:
       - name: Determine version and build type
         id: get-version
         run: |
-          if [[ "${{ github.event_name }}" == "push" ]]; then
+          # Pushes to the dev and rc branches build dev and rc; manual dispatch uses the selected type
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            BUILD_TYPE="${{ github.event.inputs.build_type }}"
+          elif [[ "${{ github.ref }}" == "refs/heads/rc" ]]; then
+            BUILD_TYPE=rc
+          else
+            BUILD_TYPE=dev
+          fi
+          if [[ "${{ github.ref_type }}" == "tag" ]]; then
             # Tag push - extract version from tag name (format: v<major>.<minor>.<patch>)
             TAG="${{ github.ref_name }}"
             if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -61,7 +72,7 @@ jobs:
             echo "version=$VERSION" >> $GITHUB_OUTPUT
             echo "display_version=$VERSION" >> $GITHUB_OUTPUT
             echo "build_type=release" >> $GITHUB_OUTPUT
-          elif [[ "${{ github.event.inputs.build_type }}" == "release" ]]; then
+          elif [[ "$BUILD_TYPE" == "release" ]]; then
             # Manual release dispatch - verify versions are consistent
             VERSION=$(node -e "console.log(JSON.parse(require('fs').readFileSync('package.json')).version)")
             echo "Verifying all project versions match: ${VERSION}"
@@ -69,7 +80,7 @@ jobs:
             echo "version=$VERSION" >> $GITHUB_OUTPUT
             echo "display_version=$VERSION" >> $GITHUB_OUTPUT
             echo "build_type=release" >> $GITHUB_OUTPUT
-          elif [[ "${{ github.event.inputs.build_type }}" == "rc" ]]; then
+          elif [[ "$BUILD_TYPE" == "rc" ]]; then
             # Release candidate - verify versions, use rc suffix
             VERSION=$(node -e "console.log(JSON.parse(require('fs').readFileSync('package.json')).version)")
             echo "Verifying all project versions match: ${VERSION}"
