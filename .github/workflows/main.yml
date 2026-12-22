@@ -23,10 +23,19 @@ on:
           - rc
           - release
 
+# Dev and rc build numbers come from existing releases, so only one build per
+# type runs at a time to keep two runs from claiming the same number
+concurrency:
+  group: publish-${{ github.event.inputs.build_type || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
   setup:
     name: Setup Build
     runs-on: ubuntu-22.04
+    # Write access is needed to list draft releases when numbering dev/rc builds
+    permissions:
+      contents: write
     # Release builds derive the version from a v* tag; pushes to the dev and rc
     # branches publish dev and rc builds. Only run setup (and the downstream
     # publish job that needs it) for those or manual dispatch. Pushes to the
@@ -50,7 +59,21 @@ jobs:
         run: yarn install
       - name: Determine version and build type
         id: get-version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # Next pre-release number: highest existing v<version>-<type>.N release (drafts included) + 1
+          next_build_number() {
+            local last
+            last=$(gh release list --repo "${{ github.repository }}" --limit 1000 --json tagName --jq '.[].tagName' \
+              | sed -n "s/^v${1//./\\.}-${2}\.\([0-9]\+\)$/\1/p" | sort -n | tail -1)
+            local n=$(( ${last:-0} + 1 ))
+            if (( n > 999 )); then
+              echo "::error::${2} build number for ${1} exceeds 999" >&2
+              exit 1
+            fi
+            echo "$n"
+          }
           # Pushes to the dev and rc branches build dev and rc; manual dispatch uses the selected type
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             BUILD_TYPE="${{ github.event.inputs.build_type }}"
@@ -85,21 +108,24 @@ jobs:
             VERSION=$(node -e "console.log(JSON.parse(require('fs').readFileSync('package.json')).version)")
             echo "Verifying all project versions match: ${VERSION}"
             node version.mjs --check
-            # Use numeric suffix for MSI compatibility (must be numeric-only, max 65535)
-            echo "version=${VERSION}-1" >> $GITHUB_OUTPUT
-            echo "display_version=${VERSION}-rc" >> $GITHUB_OUTPUT
+            N=$(next_build_number "$VERSION" rc)
+            # Use numeric suffix for MSI compatibility (must be numeric-only, max 65535);
+            # offset rc by 1000 so it sorts above dev builds of the same version
+            echo "version=${VERSION}-$((1000 + N))" >> $GITHUB_OUTPUT
+            echo "display_version=${VERSION}-rc.${N}" >> $GITHUB_OUTPUT
             echo "build_type=rc" >> $GITHUB_OUTPUT
-            echo "Build version: ${VERSION}-1 (display: ${VERSION}-rc)"
+            echo "Build version: ${VERSION}-$((1000 + N)) (display: ${VERSION}-rc.${N})"
           else
             # Dev build - verify versions, use dev suffix
             VERSION=$(node -e "console.log(JSON.parse(require('fs').readFileSync('package.json')).version)")
             echo "Verifying all project versions match: ${VERSION}"
             node version.mjs --check
+            N=$(next_build_number "$VERSION" dev)
             # Use numeric suffix for MSI compatibility (must be numeric-only, max 65535)
-            echo "version=${VERSION}-0" >> $GITHUB_OUTPUT
-            echo "display_version=${VERSION}-dev" >> $GITHUB_OUTPUT
+            echo "version=${VERSION}-${N}" >> $GITHUB_OUTPUT
+            echo "display_version=${VERSION}-dev.${N}" >> $GITHUB_OUTPUT
             echo "build_type=dev" >> $GITHUB_OUTPUT
-            echo "Build version: ${VERSION}-0 (display: ${VERSION}-dev)"
+            echo "Build version: ${VERSION}-${N} (display: ${VERSION}-dev.${N})"
           fi
 
   lint:
