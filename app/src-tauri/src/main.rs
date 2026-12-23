@@ -52,9 +52,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 use tauri::async_runtime::RwLock;
-use tauri::{
-    AppHandle, Emitter, LogicalSize, Manager, State, WebviewWindowBuilder, Wry,
-};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, State, WebviewWindowBuilder, Wry};
 use tokio_util::sync::CancellationToken;
 use trace::{ReqwestEvent, ReqwestLogger};
 use workspaces::{
