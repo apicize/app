@@ -30,10 +30,10 @@
     "lint": "yarn workspace @apicize/lib-typescript lint; yarn workspace @apicize/toolkit lint; yarn workspace app lint",
     "site:dev": "yarn generate-docs && astro dev",
     "site:build": "yarn generate-docs && rimraf ./.dist-site && astro build",
-    "test:e2e": "yarn workspace apicize-e2e test",
+    "test:all": "yarn build:prod && yarn test:e2e && yarn test:chaos && yarn test:chaos:multi",
+    "test:e2e": "yarn workspace apicize-e2e test:full",
     "test:chaos": "yarn workspace apicize-e2e chaos",
-    "test:chaos:multi": "yarn workspace apicize-e2e chaos:multi",
-    "test:e2e:full": "yarn build:prod && yarn workspace apicize-e2e test:full"
+    "test:chaos:multi": "yarn workspace apicize-e2e chaos:multi"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -60,5 +60,5 @@
     "unist-util-visit": "^5.0.0"
   },
   "packageManager": "yarn@4.18.1",
-  "version": "0.51.0"
+  "version": "0.52.0"
 }

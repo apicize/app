@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react"
 import { useApicizeSettings } from "../../contexts/apicize-settings.context"
 import { useFileOperations } from "../../contexts/file-operations.context"
 import { useWorkspace } from "../../contexts/workspace.context"
-import { ButtonGroup, Divider, IconButton, MenuItem } from "@mui/material"
+import { ButtonGroup, CircularProgress, Divider, IconButton, MenuItem } from "@mui/material"
 import { Box, ResponsiveStyleValue, SxProps } from "@mui/system"
 import { EntityType } from "../../models/workspace/entity-type"
 import { IndexedEntityPosition } from "../../models/workspace/indexed-entity-position"
@@ -17,7 +17,7 @@ import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import ApiIcon from '@mui/icons-material/Api'
 
-import { ToastSeverity, useFeedback } from "../../contexts/feedback.context"
+import { useFeedback } from "../../contexts/feedback.context"
 
 export const NavFileOpsMenu = observer(({ sx, orientation }: { sx?: SxProps, orientation: 'horizontal' | 'vertical' }) => {
     const settings = useApicizeSettings()
@@ -48,13 +48,8 @@ export const NavFileOpsMenu = observer(({ sx, orientation }: { sx?: SxProps, ori
     const handleFileOpen = async (fileName: string, newWindow: boolean) => {
         setOpenMenu(null)
         const newSessionId = await fileOps.openWorkbook(newWindow, fileName)
-        if (newWindow) {
-            let idx = fileName.length - 1
-            while (idx > 0 && !['/', '\\'].includes(fileName[idx])) {
-                idx--
-            }
-            const showFileName = idx > 0 ? fileName.substring(idx + 1) : fileName
-            feedback.toast(`Opening ${showFileName}...`, ToastSeverity.Info, newSessionId)
+        if (newWindow && newSessionId) {
+            workspace.startSessionOpening(newSessionId, 'open')
         }
     }
 
@@ -63,17 +58,19 @@ export const NavFileOpsMenu = observer(({ sx, orientation }: { sx?: SxProps, ori
     }
 
     const handleOpenNewInNewWindow = () => {
+        setNewMenu(null)
         fileOps.newWorkbook(true)
             .then((newSessionId) => {
-                feedback.toast('Opening New Session...', ToastSeverity.Info, newSessionId)
+                if (newSessionId) workspace.startSessionOpening(newSessionId, 'new')
             })
             .catch(err => feedback.toastError(err))
     }
 
     const handleCloneInNewWindow = () => {
+        setNewMenu(null)
         fileOps.cloneWorkspace()
             .then((newSessionId) => {
-                feedback.toast('Opening New Session...', ToastSeverity.Info, newSessionId)
+                if (newSessionId) workspace.startSessionOpening(newSessionId, 'new')
             })
             .catch(err => feedback.toastError(err))
     }
@@ -165,16 +162,19 @@ export const NavFileOpsMenu = observer(({ sx, orientation }: { sx?: SxProps, ori
         buttonSpacing = '1em'
     }
 
+    const newOpening = workspace.isSessionOpening('new')
+    const openOpening = workspace.isSessionOpening('open')
+
     return <ButtonGroup orientation={orientation} sx={sx}>
         <IconButton
             size='large'
             aria-label='new'
-            title={`New Workspace (${settings.ctrlKey} + N)`} onClick={() => {
+            title={newOpening ? 'Opening New Window...' : `New Workspace (${settings.ctrlKey} + N)`} onClick={() => {
                 fileOps.newWorkbook(false).catch(err => feedback.toastError(err))
             }}
             sx={{ fontSize: 'inherit', paddingLeft: '8px', paddingRight: '4px' }}
         >
-            <PostAddIcon />
+            {newOpening ? <CircularProgress size='1.5rem' color='inherit' aria-label='Opening New Window' /> : <PostAddIcon />}
         </IconButton>
 
         <IconButton
@@ -210,11 +210,11 @@ export const NavFileOpsMenu = observer(({ sx, orientation }: { sx?: SxProps, ori
             aria-label='open'
             id='file-open-btn'
             sx={{ marginTop: buttonSpacing }}
-            title={`Open Workbook (${settings.ctrlKey} + O)`}
+            title={openOpening ? 'Opening Workbook in New Window...' : `Open Workbook (${settings.ctrlKey} + O)`}
             onClick={() => {
                 fileOps.openWorkbook(false, undefined, true).catch(err => feedback.toastError(err))
             }}>
-            <FileOpenIcon />
+            {openOpening ? <CircularProgress size='1.5rem' color='inherit' aria-label='Opening Workbook in New Window' /> : <FileOpenIcon />}
         </IconButton>
         <IconButton
             id='file-open-menu-button'

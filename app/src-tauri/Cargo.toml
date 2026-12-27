@@ -1,6 +1,6 @@
 [package]
 name = "apicize"
-version = "0.51.0"
+version = "0.52.0"
 description = "Apicize HTTP call testing application"
 authors = ["Jason Terando"]
 license = "MIT"
@@ -25,14 +25,14 @@ tauri = { version = "2", features = ["image-png", "unstable"] }
 tokio-util = "^0.7.11"
 tauri-plugin-fs = "2"
 tauri-plugin-dialog = "2"
-tauri-plugin-window-state = "2"
+# tauri-plugin-window-state = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-os = "2"
 # tauri-plugin-clipboard = { git = "https://github.com/jasonterando/tauri-plugin-clipboard/", branch = "v2-yarn-friendly" }
 # tauri-plugin-clipboard = { git = "https://github.com/CrossCopy/tauri-plugin-clipboard", branch = "v2" }
 clipboard-rs = "^0.3"
 image = "0.25"  # For ImageData to PNG conversion
-env_logger = "^0.11.9"
+# env_logger = "^0.11.9"
 tauri-plugin-single-instance = "^2"
 actix-web = "^4.9.0"
 parking_lot = "^0.12.3"
@@ -47,7 +47,7 @@ uuid = "^1.16.0"
 tokio = "^1.44.2"
 serde_repr = "^0.1.20"
 serde-xml-rs = "^0.8.1"
-serde_xml = "^0.9.1"
+# serde_xml = "^0.9.1"
 indexmap = {version = "^2.11.4", features = ["serde"] }
 serde_urlencoded = "0.7.1"
 file_type = "0.8.11"
@@ -56,6 +56,8 @@ serde_with = { version = "^3.16.1", features = ["base64"] }
 csv = "1.4.0"
 tempfile = "3"
 icu_calendar = "=2.1.0"
+jsonwebtoken = { version = "12", default-features = false, features = ["use_pem", "rust_crypto"] }
+reqwest = { version = "0.12", default-features = false, features = ["native-tls"] }
 
 [features]
 # this feature is used for production builds or when `devPath` points to the filesystem and the built-in dev server is disabled.

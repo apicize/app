@@ -1,17 +1,21 @@
 import { action, observable, runInAction } from "mobx"
 import { ReqwestEvent } from "../models/trace"
 import { createContext, useContext } from "react"
-import { WorkspaceStore } from "./workspace.context"
 
 export class LogStore {
+    constructor(private readonly callbacks: {
+        listLogs: () => Promise<ReqwestEvent[]>,
+        clearLogs: () => Promise<void>,
+    }) { }
+
     @observable accessor initialized = false
     @observable accessor events: ReqwestEvent[] = []
     @observable accessor follow = true
 
     @action
-    async checkInitialized(workspace: WorkspaceStore) {
+    async checkInitialized() {
         if (!this.initialized) {
-            const new_events = await workspace.listLogs()
+            const new_events = await this.callbacks.listLogs()
             this.initialized = true
             runInAction(() => {
                 this.events = new_events
@@ -31,6 +35,10 @@ export class LogStore {
                 this.events.push(event)
             }
         }
+    }
+
+    clear(): Promise<void> {
+        return this.callbacks.clearLogs()
     }
 
     @action

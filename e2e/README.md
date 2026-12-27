@@ -74,10 +74,10 @@ yarn workspace apicize-e2e test        # run the WebdriverIO suite
 yarn workspace apicize-e2e api:down    # stop docker, remove volumes
 ```
 
-Or all-in-one (builds the binary, brings docker up, runs, tears docker down):
+Or all-in-one (brings docker up, runs, tears docker down; build the binary first with `yarn build:prod`):
 
 ```bash
-yarn test:e2e:full
+yarn test:e2e
 ```
 
 Run a single spec:

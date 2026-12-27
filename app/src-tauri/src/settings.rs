@@ -107,6 +107,24 @@ pub struct ApicizeSettings {
     /// Tab indent
     #[serde(default = "default_true")]
     pub editor_check_js_syntax: bool,
+
+    /// Open communication logs in a standalone window
+    #[serde(default)]
+    pub logs_in_window: bool,
+
+    /// Last position and size of the standalone communication log window
+    /// (maintained by the backend, not updated from the UI)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub log_window_geometry: Option<WindowGeometry>,
+}
+
+/// Window position and size, in logical pixels
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct WindowGeometry {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
 }
 
 impl ApicizeSettings {
@@ -187,6 +205,8 @@ impl ApicizeSettings {
                 report_format: ExecutionReportFormat::JSON,
                 editor_indent_size: 3,
                 editor_check_js_syntax: true,
+                logs_in_window: false,
+                log_window_geometry: None,
                 editor_detect_existing_indent: true,
             };
             Ok(SerializationOpenSuccess {
@@ -228,6 +248,8 @@ mod tests {
             report_format: ExecutionReportFormat::JSON,
             editor_indent_size: 3,
             editor_check_js_syntax: true,
+            logs_in_window: false,
+            log_window_geometry: None,
             editor_detect_existing_indent: true,
         }
     }

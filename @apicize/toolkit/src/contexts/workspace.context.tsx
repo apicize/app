@@ -40,6 +40,7 @@ import { EditableRequestEntry } from "../models/workspace/editable-request-entry
 import { Navigation, NavigationEntry, NavigationRequestEntry, ParamNavigationSection } from "../models/navigation"
 import { WorkspaceParameters } from "../models/workspace/workspace-parameters"
 import { CachedTokenInfo } from "../models/workspace/cached-token-info"
+import { SignatureVerification, TokenInspection } from "../models/workspace/token-inspection"
 import { RequestEditSessionType, ResultEditSessionType } from "../controls/editors/editor-types"
 import { FeedbackStore, ToastSeverity } from "./feedback.context"
 import { EditableSettings } from "../models/editable-settings"
@@ -57,6 +58,11 @@ import { EntityUpdate } from "../models/updates/entity-update"
 import { RequestBodyInfo, RequestBodyMimeInfo } from "../models/workspace/request-body-info"
 import { DataSetContent } from "../models/updates/data-set-update"
 import { ClipboardDataType } from "./clipboard.context"
+
+/**
+ * Result of opening the standalone Communication Logs window
+ */
+export type LogWindowStatus = 'focused' | 'created' | 'notOpen'
 
 export enum WorkspaceMode {
     Normal = 0,
@@ -88,6 +94,21 @@ export class WorkspaceStore implements EditableEntityContext {
     private indexedDataNames = new Map<string, string>()
 
     @observable accessor dirty = false
+    /**
+     * Incremented when an OAuth2 token is retrieved or cleared, so token viewers can refresh
+     */
+    @observable accessor tokenUpdateCounter = 0
+    /**
+     * Set while the standalone Communication Logs window is being created
+     */
+    @observable accessor logWindowOpening = false
+    private logWindowOpeningTimeout: ReturnType<typeof setTimeout> | null = null
+    /**
+     * Workbooks being opened in new windows, keyed by new session ID, indicating
+     * which toolbar button ('new' or 'open') started them
+     */
+    @observable accessor sessionsOpening = new Map<string, 'new' | 'open'>()
+    private logWindowShownCtr = 0
     @observable accessor editorCount = 0
     @observable accessor fileName = ''
     @observable accessor directory = ''
@@ -181,6 +202,7 @@ export class WorkspaceStore implements EditableEntityContext {
             move: (entity: EntityType, entityId: string, relativeToId: string, relativePosition: IndexedEntityPosition) => Promise<string[]>,
             listLogs: () => Promise<ReqwestEvent[]>,
             clearLogs: () => Promise<void>,
+            openLogWindow: (create: boolean) => Promise<LogWindowStatus>,
             getRequestActiveAuthorization: (id: string) => Promise<Authorization | undefined>,
             storeToken: (authorizationId: string, tokenInfo: CachedTokenInfo) => Promise<void>,
             clearToken: (authorizationId: string) => Promise<void>,
@@ -196,6 +218,8 @@ export class WorkspaceStore implements EditableEntityContext {
             getDataSetContent: (dataSetId: string) => Promise<DataSetContent>,
             findDescendantGroups: (groupId: string) => Promise<string[]>,
             getOAuth2ClientToken: (data: { authorizationId: string }) => Promise<TokenResult>,
+            getCachedTokenInfo: (authorizationId: string) => Promise<TokenInspection | null>,
+            verifyTokenSignature: (token: string, key: string | null, secretBase64: boolean) => Promise<SignatureVerification>,
             initializePkce: (data: { authorizationId: string }) => Promise<void>,
             closePkce: (data: { authorizationId: string }) => Promise<void>,
             refreshToken: (data: { authorizationId: string }) => Promise<void>,
@@ -1204,10 +1228,28 @@ export class WorkspaceStore implements EditableEntityContext {
     async clearToken(authorizationId: string) {
         await this.callbacks.clearToken(authorizationId)
         this.pkceTokens.delete(authorizationId)
+        this.notifyTokenUpdated()
     }
 
     @action getOAuth2ClientToken(authorizationId: string): Promise<TokenResult> {
         return this.callbacks.getOAuth2ClientToken({ authorizationId })
+            .then(result => {
+                this.notifyTokenUpdated()
+                return result
+            })
+    }
+
+    @action
+    notifyTokenUpdated() {
+        this.tokenUpdateCounter++
+    }
+
+    getCachedTokenInfo(authorizationId: string) {
+        return this.callbacks.getCachedTokenInfo(authorizationId)
+    }
+
+    verifyTokenSignature(token: string, key: string | null, secretBase64: boolean) {
+        return this.callbacks.verifyTokenSignature(token, key, secretBase64)
     }
 
     @action
@@ -1273,6 +1315,7 @@ export class WorkspaceStore implements EditableEntityContext {
         const tokenInfo = { accessToken, expiration, refreshToken }
         await this.callbacks.storeToken(authorizationId, tokenInfo)
         this.pkceTokens.set(authorizationId, tokenInfo)
+        this.notifyTokenUpdated()
 
         // Execute pending requests
         for (const [requestOrGroupId, singleRun] of pendingRequests) {
@@ -1572,6 +1615,99 @@ export class WorkspaceStore implements EditableEntityContext {
 
     public clearLogs(): Promise<void> {
         return this.callbacks.clearLogs()
+    }
+
+    /**
+     * Show Communication Logs, focusing the standalone log window if it is open,
+     * opening it if inWindow is set, otherwise toggling the in-window log viewer
+     */
+    @action
+    public async showCommunicationLogs(inWindow: boolean) {
+        const status = await this.openLogWindow(inWindow)
+        if (status === 'notOpen') {
+            this.toggleMode(WorkspaceMode.Console)
+        } else if (this.mode === WorkspaceMode.Console) {
+            this.returnToNormal()
+        }
+    }
+
+    /**
+     * Move the Communication Logs to a standalone window
+     */
+    @action
+    public async popOutCommunicationLogs() {
+        await this.openLogWindow(true)
+        this.returnToNormal()
+    }
+
+    /**
+     * Open (or focus) the standalone log window, flagging logWindowOpening until it is displayed
+     */
+    private async openLogWindow(create: boolean): Promise<LogWindowStatus> {
+        const shownCtr = this.logWindowShownCtr
+        if (create) {
+            this.setLogWindowOpening(true)
+        }
+        try {
+            const status = await this.callbacks.openLogWindow(create)
+            // Clear indicator if the window was not created, or was already displayed before we got here
+            if (status !== 'created' || this.logWindowShownCtr !== shownCtr) {
+                this.setLogWindowOpening(false)
+            }
+            return status
+        } catch (e) {
+            this.setLogWindowOpening(false)
+            throw e
+        }
+    }
+
+    /**
+     * Called when the standalone log window has been displayed
+     */
+    public notifyLogWindowShown() {
+        this.logWindowShownCtr++
+        this.setLogWindowOpening(false)
+    }
+
+    /**
+     * Flag that a workbook is being opened in a new window until notifySessionOpened is called for it
+     */
+    @action
+    public startSessionOpening(sessionId: string, kind: 'new' | 'open') {
+        this.sessionsOpening.set(sessionId, kind)
+        // Do not leave the indicator up if the window never reports being shown
+        setTimeout(() => this.notifySessionOpened(sessionId), 15000)
+    }
+
+    /**
+     * Called when a session's window has been displayed
+     */
+    @action
+    public notifySessionOpened(sessionId: string) {
+        this.sessionsOpening.delete(sessionId)
+    }
+
+    /**
+     * Returns true if a workbook started by the specified toolbar button is being opened in a new window
+     */
+    public isSessionOpening(kind: 'new' | 'open') {
+        for (const k of this.sessionsOpening.values()) {
+            if (k === kind) return true
+        }
+        return false
+    }
+
+    @action
+    private setLogWindowOpening(value: boolean) {
+        if (this.logWindowOpeningTimeout) {
+            clearTimeout(this.logWindowOpeningTimeout)
+            this.logWindowOpeningTimeout = null
+        }
+        this.logWindowOpening = value
+        if (value) {
+            // Do not leave the indicator up if the window never reports being shown
+            this.logWindowOpeningTimeout = setTimeout(() => this.setLogWindowOpening(false), 15000)
+        }
     }
 
     public async copyToClipboard(payloadRequest: ClipboardPaylodRequest, description: string) {

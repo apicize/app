@@ -27,6 +27,8 @@ import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import SettingsIcon from '@mui/icons-material/Settings';
 import { WarningsEditor } from './warnings-editor';
 import { EncyrptedViewer } from '../viewers/encrypted-viewer'
+import { TokenViewer, useCachedToken } from '../viewers/token-viewer'
+import { Panel, Group as PanelGroup, Separator } from 'react-resizable-panels'
 
 type AuthorizationPanels = 'Settings' | 'Warnings'
 
@@ -54,6 +56,10 @@ export const AuthorizationEditor = observer(({ authorization, sx }: { authorizat
             setPanel('Settings')
         }
     }, [hasWarnings, panel])
+
+    const isOAuth2 = !authorization.encrypted &&
+        (authorization.type === AuthorizationType.OAuth2Client || authorization.type === AuthorizationType.OAuth2Pkce)
+    const { inspection, refresh } = useCachedToken(authorization.id, isOAuth2)
 
     const handlePanelChanged = (_: React.SyntheticEvent, newValue: AuthorizationPanels) => {
         if (newValue) setPanel(newValue)
@@ -121,6 +127,21 @@ export const AuthorizationEditor = observer(({ authorization, sx }: { authorizat
         </Grid>
     )
 
+    // Show decoded token to the right of settings when an OAuth2 token is cached
+    const settingsWithToken = (className?: string) => (isOAuth2 && inspection)
+        ? <PanelGroup orientation='horizontal' className='editor split'>
+            <Panel id='authorization-settings' defaultSize={50} minSize={300} className='split-left'>
+                {settingsContent(className)}
+            </Panel>
+            <Separator className='resize-handle' />
+            <Panel id='authorization-token' defaultSize={50} minSize={300}>
+                <Box className='split-right' height='100%'>
+                    <TokenViewer key={authorization.id} inspection={inspection} onRefresh={refresh} />
+                </Box>
+            </Panel>
+        </PanelGroup>
+        : settingsContent(className)
+
     return (
         <Stack className='editor authorization' direction={'column'} sx={sx}>
             <Box className='editor-panel-header'>
@@ -150,7 +171,7 @@ export const AuthorizationEditor = observer(({ authorization, sx }: { authorizat
                                     <Box flexGrow={1} flexDirection='row' className='panels'>
                                         {
                                             panel == 'Settings'
-                                                ? settingsContent()
+                                                ? settingsWithToken()
                                                 : panel == 'Warnings'
                                                     ? <WarningsEditor warnings={authorization.validationWarnings} onDelete={(id) => {
                                                         authorization.deleteWarning(id).catch(err => feedback.toastError(err))
@@ -162,7 +183,7 @@ export const AuthorizationEditor = observer(({ authorization, sx }: { authorizat
                             </Box>
                         )
                         : <Box className='editor-panel'>
-                            {settingsContent('editor-content')}
+                            {settingsWithToken('editor-content')}
                         </Box>
             }
         </Stack>

@@ -1,5 +1,10 @@
 # Change Log
 
+# 0.52.0
+
+* Add a decoded token panel and signature validation to OAuth2 Client and PKCE authorizations, similar to jwt.io, showing the encoded token, header, payload and time claims, with clipboard copy for the encoded token and payload
+* Add the ability to open Communication Logs in a standalone window, which remembers its size and position and closes with the last workbook window and setting to default to separate window
+
 # 0.51.0
 
 * Fix new window sizing on Wayland, where no primary monitor is reported, and size new windows to 80% of the monitor in logical pixels

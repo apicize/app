@@ -103,10 +103,17 @@ export const AppSettingsEditor = observer(({ sx }: { sx?: SxProps }) => {
                     </Select>
                 </Stack>
                 <Stack direction={'row'} spacing={'1em'} display='flex' alignItems='center' justifyContent='left'>
-                    <InputLabel id='hide-nav-menu-label-id' sx={{ width: '12em' }}>Alwaays Hide Nav Menu:</InputLabel>
+                    <InputLabel id='hide-nav-menu-label-id' sx={{ width: '12em' }}>Always Hide Nav Menu:</InputLabel>
                     <RadioGroup row value={settings.alwaysHideNavTree} onChange={(e) => settings.setAlwaysHideNavTree(e.target.value === 'true')}>
                         <FormControlLabel value={true} control={<Radio />} label='Yes' title='Always show minimized navigation toolbar' />
                         <FormControlLabel value={false} control={<Radio />} label='No' title='Show minimized navigation toolbar only when width threshold is reached' />
+                    </RadioGroup>
+                </Stack>
+                <Stack direction={'row'} spacing={'1em'} display='flex' alignItems='center' justifyContent='left'>
+                    <InputLabel id='logs-in-window-label-id' sx={{ width: '12em' }}>Logs in Separate Window:</InputLabel>
+                    <RadioGroup row value={settings.logsInWindow} onChange={(e) => settings.setLogsInWindow(e.target.value === 'true')}>
+                        <FormControlLabel value={true} control={<Radio />} label='Yes' title='Open Communication Logs in a standalone window' />
+                        <FormControlLabel value={false} control={<Radio />} label='No' title='Show Communication Logs in the workbook window' />
                     </RadioGroup>
                 </Stack>
             </Stack>

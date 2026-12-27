@@ -7,30 +7,61 @@ import LogIcon from "../../icons/log-icon"
 import CloseIcon from '@mui/icons-material/Close';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import ClearAllIcon from '@mui/icons-material/ClearAll';
-import { useEffect, useRef } from "react"
+import OpenInNewIcon from '@mui/icons-material/OpenInNew';
+import { ReactNode, useEffect, useRef } from "react"
 import { useClipboard } from "../../contexts/clipboard.context"
 import { useWorkspace } from "../../contexts/workspace.context"
 import { reaction, runInAction } from "mobx"
 import { useFeedback } from "../../contexts/feedback.context"
 
+/**
+ * Communication Logs shown within a workbook window
+ */
 export const LogViewer = observer(({
     sx
 }: {
     sx?: SxProps<Theme>
 }) => {
-    const log = useLog()
     const workspace = useWorkspace()
+    const feedback = useFeedback()
+
+    useEffect(() => { workspace.nextHelpTopic = 'logs' }, [workspace])
+
+    return <LogPanel sx={sx} actions={<>
+        <IconButton color='primary' size='medium' aria-label='Open in Separate Window' title='Open in Separate Window'
+            onClick={() => workspace.popOutCommunicationLogs().catch(e => feedback.toastError(e))}>
+            <OpenInNewIcon fontSize='inherit' />
+        </IconButton>
+        <IconButton color='primary' size='medium' aria-label='Close' title='Close' onClick={() => workspace.returnToNormal()}><CloseIcon fontSize='inherit' color='error' /></IconButton>
+    </>} />
+})
+
+/**
+ * Communication Logs shown in a standalone window (no workbook)
+ */
+export const StandaloneLogViewer = observer(({
+    sx
+}: {
+    sx?: SxProps<Theme>
+}) => <LogPanel sx={sx} />)
+
+const LogPanel = observer(({
+    sx,
+    actions,
+}: {
+    sx?: SxProps<Theme>
+    actions?: ReactNode
+}) => {
+    const log = useLog()
     const feedback = useFeedback()
     const clipboard = useClipboard()
     const bottomRef = useRef<HTMLDivElement | null>(null);
-
-    useEffect(() => { workspace.nextHelpTopic = 'logs' }, [workspace])
 
     let ctr = 0
 
     useEffect(() => {
         runInAction(() => {
-            log.checkInitialized(workspace)
+            log.checkInitialized()
                 .catch(e => feedback.toastError(e))
         })
 
@@ -48,7 +79,7 @@ export const LogViewer = observer(({
         )
 
         return () => disposer()
-    }, [feedback, log, workspace])
+    }, [feedback, log])
 
 
     const renderEvent = (e: ReqwestEvent) => {
@@ -84,7 +115,7 @@ export const LogViewer = observer(({
     }
 
     const clear = () => {
-        workspace.clearLogs()
+        log.clear()
             .catch(e => feedback.toastError(e))
     }
 
@@ -107,7 +138,7 @@ export const LogViewer = observer(({
                         <ContentCopyIcon />
                     </IconButton>
                     <IconButton color='primary' size='medium' aria-label='Clear' title='Clear Entries' disabled={isEmpty} onClick={() => clear()}><ClearAllIcon fontSize='inherit' color={isEmpty ? 'disabled' : 'warning'} /></IconButton>
-                    <IconButton color='primary' size='medium' aria-label='Close' title='Close' onClick={() => workspace.returnToNormal()}><CloseIcon fontSize='inherit' color='error' /></IconButton>
+                    {actions}
                 </Box>
             </EditorTitle>
             <FormControl sx={{ justifySelf: 'end' }}>

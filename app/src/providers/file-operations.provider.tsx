@@ -77,6 +77,7 @@ export function FileOperationsProvider(
             editorIndentSize: apicizeSettings.editorIndentSize,
             editorDetectExistingIndent: apicizeSettings.editorDetectExistingIndent,
             editorCheckJsSyntax: apicizeSettings.editorCheckJsSyntax,
+            logsInWindow: apicizeSettings.logsInWindow,
         }
         core.invoke<ApicizeSettings>('save_settings', { updatedSettings })
             .catch(e => {

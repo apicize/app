@@ -16,6 +16,9 @@ import {
   LockStatusUpdate,
   CodeGenLanguage,
   ImportDocumentResponse,
+  TokenInspection,
+  SignatureVerification,
+  LogWindowStatus,
 } from '@apicize/toolkit'
 import { useEffect, useState } from 'react'
 import "@fontsource/roboto-mono/latin-400.css"
@@ -53,7 +56,10 @@ const sessionId: string = w.__TAURI_INTERNALS__.metadata.currentWindow.label
 const initData: WorkspaceInitialization = w.__INIT_DATA__
 
 const feedbackStore = new FeedbackStore()
-const logStore = new LogStore()
+const logStore = new LogStore({
+  listLogs: () => core.invoke('list_logs'),
+  clearLogs: () => core.invoke('clear_logs'),
+})
 
 const workspaceStore = new WorkspaceStore(
   initData,
@@ -157,6 +163,7 @@ const workspaceStore = new WorkspaceStore(
     }),
     listLogs: () => core.invoke('list_logs'),
     clearLogs: () => core.invoke('clear_logs'),
+    openLogWindow: (create: boolean) => core.invoke<LogWindowStatus>('open_log_window', { sessionId, create }),
     storeToken: (authorizationId, tokenInfo) => core.invoke('store_token', {
       authorizationId,
       tokenInfo
@@ -191,6 +198,10 @@ const workspaceStore = new WorkspaceStore(
     ),
     getOAuth2ClientToken: (data: { authorizationId: string }) =>
       core.invoke<TokenResult>('retrieve_oauth2_client_token', { sessionId, authorizationId: data.authorizationId }),
+    getCachedTokenInfo: (authorizationId: string) =>
+      core.invoke<TokenInspection | null>('get_cached_token_info', { authorizationId }),
+    verifyTokenSignature: (token: string, key: string | null, secretBase64: boolean) =>
+      core.invoke<SignatureVerification>('verify_token_signature', { token, key, secretBase64 }),
     initializePkce: (data: { authorizationId: string }) =>
       emit('oauth2-pkce-init', data),
     closePkce: (data: { authorizationId: string }) =>
@@ -282,7 +293,11 @@ export default function Home() {
       workspaceStore.listLogs().catch(console.error)
     })
     const unlistenSessionOpened = w.listen<string>('session_opened', (data) => {
-      feedbackStore.closeSessionToast(data.payload)
+      workspaceStore.notifySessionOpened(data.payload)
+    })
+    // Notification when the standalone Communication Logs window is displayed
+    const unlistenLogWindowShown = w.listen('log_window_shown', () => {
+      workspaceStore.notifyLogWindowShown()
     })
 
     // Show the winodow once everything is mostly set up
@@ -304,6 +319,7 @@ export default function Home() {
       unlistenSettingsUpdate.then(f => f()).catch(console.error)
       unlistenListLogs.then(f => f()).catch(console.error)
       unlistenSessionOpened.then(f => f()).catch(console.error)
+      unlistenLogWindowShown.then(f => f()).catch(console.error)
     }
   }, [])
 

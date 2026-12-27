@@ -6,6 +6,7 @@ pub mod codegeneration;
 pub mod dragdrop;
 pub mod error;
 pub mod import;
+pub mod jwt;
 pub mod navigation;
 pub mod openapi;
 pub mod pkce;
@@ -24,7 +25,8 @@ use apicize_lib::{
     TestRunnerContextInit, TokenResult, Validated, Workspace, authorization::AuthorizationPlain,
     build_absolute_file_name, clear_all_oauth2_tokens_from_cache, clear_oauth2_token_from_cache,
     editing::indexed_entities::IndexedEntityPosition, get_existing_absolute_file_name,
-    get_oauth2_client_credentials, get_relative_file_name, store_oauth2_token_in_cache,
+    get_oauth2_client_credentials, get_relative_file_name, retrieve_oauth2_token_from_cache,
+    store_oauth2_token_in_cache,
 };
 
 use clipboard::{ClipboardData, ClipboardDataType, ClipboardState};
@@ -38,7 +40,7 @@ use pkce::{OAuth2PkceInfo, OAuth2PkceRequest, OAuth2PkceService};
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 use sessions::{ExecutionResultViewState, Session, SessionSaveState, Sessions};
-use settings::{ApicizeSettings, ColorScheme};
+use settings::{ApicizeSettings, ColorScheme, WindowGeometry};
 use std::{
     collections::HashMap,
     env,
@@ -291,6 +293,10 @@ async fn main() {
             generate_authorization_info,
             // launch_pkce_window,
             retrieve_oauth2_client_token,
+            open_log_window,
+            show_log_window,
+            get_cached_token_info,
+            verify_token_signature,
             retrieve_oauth2_pkce_token,
             refresh_token,
             get,
@@ -332,9 +338,19 @@ async fn main() {
             match event {
                 tauri::RunEvent::WindowEvent {
                     label,
+                    event: tauri::WindowEvent::CloseRequested { .. },
+                    ..
+                } if label == LOG_WINDOW_LABEL => {
+                    save_log_window_geometry(app);
+                }
+                tauri::RunEvent::WindowEvent {
+                    label,
                     event: tauri::WindowEvent::Destroyed,
                     ..
                 } => {
+                    if label != LOG_WINDOW_LABEL {
+                        close_log_window_if_last(app, &label);
+                    }
                     // Backstop for when the frontend's close_workspace call never reaches us
                     // (e.g. webview crashed or was torn down first); if the session was already
                     // released, there is nothing to do
@@ -415,6 +431,8 @@ fn generate_settings_defaults(app: AppHandle) -> Result<ApicizeSettings, Apicize
         report_format: apicize_lib::ExecutionReportFormat::JSON,
         editor_indent_size: 3,
         editor_check_js_syntax: true,
+        logs_in_window: false,
+        log_window_geometry: None,
         editor_detect_existing_indent: true,
     })
 }
@@ -885,6 +903,145 @@ fn position_window_builder<'a>(
         .inner_size(size.width, size.height)
         .prevent_overflow()
         .center()
+}
+
+/// Window label for the standalone communication log window
+const LOG_WINDOW_LABEL: &str = "apicize-logs";
+
+/// Result of request to open the standalone communication log window
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+enum LogWindowStatus {
+    /// Window was already open and has been focused
+    Focused,
+    /// Window is being created ("log_window_shown" is emitted once displayed)
+    Created,
+    /// Window is not open and was not created
+    NotOpen,
+}
+
+/// Focus the standalone communication log window, creating it if it is not open and create is set
+#[tauri::command]
+async fn open_log_window(
+    app: AppHandle,
+    settings_state: State<'_, SettingsState>,
+    session_id: String,
+    create: bool,
+) -> Result<LogWindowStatus, ApicizeAppError> {
+    if let Some(w) = app.get_webview_window(LOG_WINDOW_LABEL) {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        return Ok(LogWindowStatus::Focused);
+    }
+    if !create {
+        return Ok(LogWindowStatus::NotOpen);
+    }
+
+    let settings = settings_state.settings.read().await.clone();
+    let init_data = serde_json::to_string(&settings)?;
+
+    let mut builder = WebviewWindowBuilder::new(
+        &app,
+        LOG_WINDOW_LABEL,
+        tauri::WebviewUrl::App("index.html".into()),
+    )
+    .title("Apicize Communication Logs")
+    .visible(false)
+    .min_inner_size(400.0, 300.0)
+    .initialization_script(format!("window.__LOG_INIT_DATA__= {init_data};"));
+
+    builder = match &settings.log_window_geometry {
+        Some(g) => builder
+            .position(g.x, g.y)
+            .inner_size(g.width, g.height)
+            .prevent_overflow(),
+        None => {
+            builder = builder.inner_size(1000.0, 700.0);
+            // Offset from the window opening the log window, if available
+            match app
+                .get_webview_window(&session_id)
+                .and_then(|w| Some((w.outer_position().ok()?, w.scale_factor().ok()?)))
+            {
+                Some((p, factor)) => builder
+                    .position(f64::from(p.x + 64) / factor, f64::from(p.y + 64) / factor)
+                    .prevent_overflow(),
+                None => builder.center(),
+            }
+        }
+    };
+
+    builder
+        .build()
+        .map_err(|e| ApicizeAppError::InvalidOperation(e.to_string()))?;
+    Ok(LogWindowStatus::Created)
+}
+
+/// Show the standalone communication log window once its content is ready
+#[tauri::command]
+fn show_log_window(app: AppHandle) {
+    if let Some(w) = app.get_webview_window(LOG_WINDOW_LABEL) {
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+    let _ = app.emit("log_window_shown", ());
+}
+
+/// Store the standalone log window's position and size in settings
+fn save_log_window_geometry(app: &AppHandle) {
+    let Some(w) = app.get_webview_window(LOG_WINDOW_LABEL) else {
+        return;
+    };
+    if w.is_minimized().unwrap_or(false) || w.is_maximized().unwrap_or(false) {
+        return;
+    }
+    let (Ok(factor), Ok(position), Ok(size)) =
+        (w.scale_factor(), w.outer_position(), w.inner_size())
+    else {
+        return;
+    };
+    let geometry = WindowGeometry {
+        x: f64::from(position.x) / factor,
+        y: f64::from(position.y) / factor,
+        width: f64::from(size.width) / factor,
+        height: f64::from(size.height) / factor,
+    };
+    // This runs on the main thread, which also drives async tasks, so it must not block
+    let settings_state = app.state::<SettingsState>();
+    match settings_state.settings.try_write() {
+        Ok(mut settings) => store_log_window_geometry(&mut settings, geometry),
+        Err(_) => {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let settings_state = app.state::<SettingsState>();
+                let mut settings = settings_state.settings.write().await;
+                store_log_window_geometry(&mut settings, geometry);
+            });
+        }
+    }
+}
+
+fn store_log_window_geometry(settings: &mut ApicizeSettings, geometry: WindowGeometry) {
+    if settings.log_window_geometry.as_ref() != Some(&geometry) {
+        settings.log_window_geometry = Some(geometry);
+        if let Err(err) = settings.save() {
+            log::error!("Unable to save log window position: {err}");
+        }
+    }
+}
+
+/// Close the standalone log window if no workbook windows remain after the specified window is destroyed
+fn close_log_window_if_last(app: &AppHandle, destroyed_label: &str) {
+    let windows = app.webview_windows();
+    let Some(log_window) = windows.get(LOG_WINDOW_LABEL) else {
+        return;
+    };
+    let others_open = windows
+        .keys()
+        .any(|l| l != LOG_WINDOW_LABEL && l != destroyed_label && !l.starts_with("apicize-pkce-"));
+    if !others_open {
+        let _ = log_window.close();
+    }
 }
 
 #[tauri::command]
@@ -1570,7 +1727,10 @@ async fn save_settings(
     settings_state: State<'_, SettingsState>,
 ) -> Result<(), String> {
     let mut settings = settings_state.settings.write().await;
+    // Log window geometry is maintained by the backend, not the UI
+    let log_window_geometry = settings.log_window_geometry.take();
     settings.clone_from(&updated_settings);
+    settings.log_window_geometry = log_window_geometry;
     match settings.save() {
         Ok(..) => {
             app.emit("update_settings", updated_settings).unwrap();
@@ -2174,6 +2334,22 @@ async fn clear_all_cached_authorizations() -> usize {
 #[tauri::command]
 async fn clear_cached_authorization(authorization_id: String) -> bool {
     clear_oauth2_token_from_cache(authorization_id.as_str()).await
+}
+
+#[tauri::command]
+async fn get_cached_token_info(authorization_id: String) -> Option<jwt::TokenInspection> {
+    retrieve_oauth2_token_from_cache(&authorization_id)
+        .await
+        .map(|info| jwt::inspect_token(info.access_token, info.expiration))
+}
+
+#[tauri::command]
+async fn verify_token_signature(
+    token: String,
+    key: Option<String>,
+    secret_base64: bool,
+) -> jwt::SignatureVerification {
+    jwt::verify_signature(&token, key.as_deref(), secret_base64).await
 }
 
 #[tauri::command]

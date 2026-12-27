@@ -27,6 +27,7 @@ export class EditableSettings {
     @observable accessor editorIndentSize = 3
     @observable accessor editorDetectExistingIndent = true
     @observable accessor editorCheckJsSyntax = true
+    @observable accessor logsInWindow = false
     @observable accessor readyToSave = true
 
     constructor(settings?: ApicizeSettings) {
@@ -52,6 +53,7 @@ export class EditableSettings {
         this.editorIndentSize = settings.editorIndentSize
         this.editorDetectExistingIndent = settings.editorDetectExistingIndent
         this.editorCheckJsSyntax = settings.editorCheckJsSyntax
+        this.logsInWindow = settings.logsInWindow ?? false
         this.readyToSave = false
         this.lastChangeCtrCheck = 0
         this.pendingChangeCtr = 0
@@ -216,6 +218,11 @@ export class EditableSettings {
 
     @action setEditorCheckJsSyntax(value: boolean) {
         this.editorCheckJsSyntax = value
+        this.incrementChangeCtr()
+    }
+
+    @action setLogsInWindow(value: boolean) {
+        this.logsInWindow = value
         this.incrementChangeCtr()
     }
 }

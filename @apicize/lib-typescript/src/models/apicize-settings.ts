@@ -18,4 +18,5 @@ export interface ApicizeSettings {
     editorIndentSize: number
     editorDetectExistingIndent: boolean
     editorCheckJsSyntax: boolean
+    logsInWindow?: boolean
 }

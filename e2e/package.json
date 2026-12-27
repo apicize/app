@@ -9,7 +9,7 @@
     "test": "wdio run wdio.conf.ts",
     "chaos": "yarn api:up && wdio run wdio.conf.ts --spec tests/chaos/chaos-monkey.spec.ts; status=$?; yarn api:down; exit $status",
     "chaos:multi": "yarn api:up && wdio run wdio.conf.ts --spec tests/chaos/chaos-multi-window.spec.ts; status=$?; yarn api:down; exit $status",
-    "test:full": "yarn api:up && wdio run wdio.conf.ts; yarn api:down"
+    "test:full": "yarn api:up && wdio run wdio.conf.ts; status=$?; yarn api:down; exit $status"
   },
   "devDependencies": {
     "@types/mocha": "^10",
