@@ -49,6 +49,8 @@ pub struct AuthorizationUpdate {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub send_credentials_in_body: Option<Option<bool>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub use_cert_and_proxy_for_key_validation: Option<Option<bool>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub validation_warnings: Option<Vec<String>>,
 }
 
@@ -75,6 +77,7 @@ impl AuthorizationUpdate {
             audience: None,
             scope: None,
             send_credentials_in_body: None,
+            use_cert_and_proxy_for_key_validation: None,
             selected_certificate: Some(selected_certificate.clone()),
             selected_proxy: Some(selected_proxy.clone()),
             validation_warnings: None,
@@ -111,6 +114,7 @@ impl From<AuthorizationPlain> for AuthorizationUpdate {
                 selected_certificate: None,
                 selected_proxy: None,
                 send_credentials_in_body: None,
+                use_cert_and_proxy_for_key_validation: None,
                 validation_warnings: Some(validation_warnings.unwrap_or_default()),
             },
             AuthorizationPlain::OAuth2Client {
@@ -124,6 +128,7 @@ impl From<AuthorizationPlain> for AuthorizationUpdate {
                 selected_certificate,
                 selected_proxy,
                 send_credentials_in_body,
+                use_cert_and_proxy_for_key_validation,
                 validation_warnings,
                 ..
             } => AuthorizationUpdate {
@@ -145,6 +150,7 @@ impl From<AuthorizationPlain> for AuthorizationUpdate {
                 selected_certificate: Some(selected_certificate),
                 selected_proxy: Some(selected_proxy),
                 send_credentials_in_body: Some(send_credentials_in_body),
+                use_cert_and_proxy_for_key_validation: Some(use_cert_and_proxy_for_key_validation),
                 validation_warnings: Some(validation_warnings.unwrap_or_default()),
             },
             AuthorizationPlain::OAuth2Pkce {
@@ -176,6 +182,7 @@ impl From<AuthorizationPlain> for AuthorizationUpdate {
                 selected_certificate: None,
                 selected_proxy: None,
                 send_credentials_in_body: Some(send_credentials_in_body),
+                use_cert_and_proxy_for_key_validation: None,
                 validation_warnings: Some(validation_warnings.unwrap_or_default()),
             },
             AuthorizationPlain::ApiKey {
@@ -204,6 +211,7 @@ impl From<AuthorizationPlain> for AuthorizationUpdate {
                 selected_certificate: None,
                 selected_proxy: None,
                 send_credentials_in_body: None,
+                use_cert_and_proxy_for_key_validation: None,
                 validation_warnings: Some(validation_warnings.unwrap_or_default()),
             },
         }

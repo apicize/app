@@ -200,8 +200,8 @@ const workspaceStore = new WorkspaceStore(
       core.invoke<TokenResult>('retrieve_oauth2_client_token', { sessionId, authorizationId: data.authorizationId }),
     getCachedTokenInfo: (authorizationId: string) =>
       core.invoke<TokenInspection | null>('get_cached_token_info', { authorizationId }),
-    verifyTokenSignature: (token: string, key: string | null, secretBase64: boolean) =>
-      core.invoke<SignatureVerification>('verify_token_signature', { token, key, secretBase64 }),
+    verifyTokenSignature: (authorizationId: string, token: string, key: string | null, secretBase64: boolean) =>
+      core.invoke<SignatureVerification>('verify_token_signature', { sessionId, authorizationId, token, key, secretBase64 }),
     initializePkce: (data: { authorizationId: string }) =>
       emit('oauth2-pkce-init', data),
     closePkce: (data: { authorizationId: string }) =>

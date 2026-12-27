@@ -20,6 +20,7 @@ export interface AuthorizationUpdate {
     selectedCertificate?: Selection | null
     selectedProxy?: Selection | null
     sendCredentialsInBody?: boolean | null
+    useCertAndProxyForKeyValidation?: boolean | null
     header?: string
     value?: string
     validationWarnings?: string[]

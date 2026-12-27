@@ -339,8 +339,8 @@ function rehypeStaticTransforms(prefix: string, imagePrefix: string, iconSvgs: R
         node.properties = { className: ['help-column'] }
       }
 
-      // Remove <toolbar> and <toolbarTop> elements (app-only UI)
-      if (node.tagName === 'toolbar' || node.tagName === 'toolbarTop') {
+      // Remove <toolbar>, <toolbarTop>, <addParameter> and <addEntity> elements (app-only UI)
+      if (node.tagName === 'toolbar' || node.tagName === 'toolbarTop' || node.tagName === 'addParameter' || node.tagName === 'addEntity') {
         if (parent && typeof index === 'number') {
           parent.children.splice(index, 1)
           return index  // revisit this index

@@ -110,6 +110,26 @@ export function createRemarkApicizeDirectives(config: HelpFormatConfig) {
         return true
     }
 
+    const handleAddParameter = (node: LeafDirective) => {
+        if (node.name !== 'add-parameter') return false
+        const child = node.children[0]
+        const data: any = node.data || (node.data = {})
+        data.hName = 'addParameter'
+        data.hProperties = child?.type === 'text' ? { type: child.value } : {}
+        data.hChildren = []
+        return true
+    }
+
+    const handleAddEntity = (node: LeafDirective) => {
+        if (node.name !== 'add-entity') return false
+        const child = node.children[0]
+        const data: any = node.data || (node.data = {})
+        data.hName = 'addEntity'
+        data.hProperties = child?.type === 'text' ? { type: child.value } : {}
+        data.hChildren = []
+        return true
+    }
+
     const handleColumns = (node: ContainerDirective) => {
         if (node.name !== 'columns') return false
         const data: any = node.data || (node.data = {})
@@ -129,7 +149,7 @@ export function createRemarkApicizeDirectives(config: HelpFormatConfig) {
             return handleColumns(node) || handleColumn(node)
         })
         visit(tree, 'leafDirective', function (node: LeafDirective) {
-            return handleLogo(node) || handleToolbar(node) || handleImage(node)
+            return handleLogo(node) || handleToolbar(node) || handleImage(node) || handleAddParameter(node) || handleAddEntity(node)
         })
         visit(tree, 'textDirective', function (node: LeafDirective) {
             return handleLogo(node) || handleToolbar(node) || handleInfo(node) || handleIcon(node) || handleImage(node)

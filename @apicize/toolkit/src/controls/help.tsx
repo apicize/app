@@ -15,6 +15,8 @@ import { createElement, Fragment, useRef, useState, JSX, useEffect } from 'react
 import { jsx, jsxs } from 'react/jsx-runtime'
 import DisplaySettingsIcon from '@mui/icons-material/DisplaySettings'
 import { Logo } from './logo';
+import { HelpAddParameter } from './help-add-parameter';
+import { HelpAddEntity } from './help-add-entity';
 import remarkParse from 'remark-parse'
 import remarkRehype from 'remark-rehype'
 import rehypeReact from 'rehype-react'
@@ -113,6 +115,12 @@ export const HelpPanel = observer(({ sx }: { sx?: SxProps }) => {
         return <Box className='help-column' {...attrs} />
     }
 
+    const rehypeTransformAddParameter = (attrs: ExtraProps & { type?: string }): React.ReactNode =>
+        <HelpAddParameter type={attrs.type} />
+
+    const rehypeTransformAddEntity = (attrs: ExtraProps & { type?: string }): React.ReactNode =>
+        <HelpAddEntity type={attrs.type} />
+
     const rehypeTransformToolbar = (/*attrs: ExtraProps*/): React.ReactNode => renderToolbar()
 
     const rehypeTransformToolbarTop = (/*attrs: ExtraProps*/): React.ReactNode => renderToolbar('help-toolbar top')
@@ -165,6 +173,8 @@ export const HelpPanel = observer(({ sx }: { sx?: SxProps }) => {
                                 column: rehypeTransformColumn,
                                 toolbar: rehypeTransformToolbar,
                                 toolbarTop: rehypeTransformToolbarTop,
+                                addParameter: rehypeTransformAddParameter,
+                                addEntity: rehypeTransformAddEntity,
                                 h1: rehypeTransformHeader,
                                 h2: rehypeTransformHeader,
                                 h3: rehypeTransformHeader,

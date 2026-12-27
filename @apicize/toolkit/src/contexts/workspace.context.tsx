@@ -162,6 +162,8 @@ export class WorkspaceStore implements EditableEntityContext {
     @observable accessor expandedItems: string[] = []
     @observable accessor mode = WorkspaceMode.Normal;
     @observable accessor helpTopic: string | null = null
+    // Parameter type (Scenario, Authorization, etc.) the active help topic was opened from, if any
+    @observable accessor helpParameterType: EntityType | null = null
 
     @observable public accessor currentExecutionDetail: ExecutionResultDetail | null = null
     // Execution counter of the most recently requested execution detail
@@ -219,7 +221,7 @@ export class WorkspaceStore implements EditableEntityContext {
             findDescendantGroups: (groupId: string) => Promise<string[]>,
             getOAuth2ClientToken: (data: { authorizationId: string }) => Promise<TokenResult>,
             getCachedTokenInfo: (authorizationId: string) => Promise<TokenInspection | null>,
-            verifyTokenSignature: (token: string, key: string | null, secretBase64: boolean) => Promise<SignatureVerification>,
+            verifyTokenSignature: (authorizationId: string, token: string, key: string | null, secretBase64: boolean) => Promise<SignatureVerification>,
             initializePkce: (data: { authorizationId: string }) => Promise<void>,
             closePkce: (data: { authorizationId: string }) => Promise<void>,
             refreshToken: (data: { authorizationId: string }) => Promise<void>,
@@ -430,10 +432,12 @@ export class WorkspaceStore implements EditableEntityContext {
     }
 
     /**
-     * Display help, optionally triggering an expansion/collapse of a parameter header
+     * Display help, optionally triggering an expansion/collapse of a parameter header,
+     * and recording the parameter type the help was opened from
      */
     @action
-    public showHelp(newHelpTopic: string, expandHeaderId: string | null = null, updateHistory = true) {
+    public showHelp(newHelpTopic: string, expandHeaderId: string | null = null, updateHistory = true, helpParameterType: EntityType | null = null) {
+        this.helpParameterType = helpParameterType
         if (expandHeaderId) {
             const isExpanded = this.expandedItems.includes(expandHeaderId)
             const updateExpandedToValue = (this.mode === WorkspaceMode.Help && this.helpTopic === newHelpTopic)
@@ -1248,8 +1252,8 @@ export class WorkspaceStore implements EditableEntityContext {
         return this.callbacks.getCachedTokenInfo(authorizationId)
     }
 
-    verifyTokenSignature(token: string, key: string | null, secretBase64: boolean) {
-        return this.callbacks.verifyTokenSignature(token, key, secretBase64)
+    verifyTokenSignature(authorizationId: string, token: string, key: string | null, secretBase64: boolean) {
+        return this.callbacks.verifyTokenSignature(authorizationId, token, key, secretBase64)
     }
 
     @action

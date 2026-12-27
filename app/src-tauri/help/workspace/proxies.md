@@ -1,5 +1,7 @@
 # :icon[proxy] Proxies :toolbar
 
+::add-parameter[proxy]
+
 Apicize supports http/s and SOCKS 5 proxies when executing tests.  To add a new Proxy parameter, click on the Plus sign
 next to Proxies in the navigation panel.  Select a name for your proxy and its location. Click 
 [here](help:parameter-storage) for information on how parameters are stored in Apicize.

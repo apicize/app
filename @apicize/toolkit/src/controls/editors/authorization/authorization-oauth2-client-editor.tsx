@@ -1,4 +1,4 @@
-import { Button, FormControl, FormControlLabel, FormLabel, Grid, InputLabel, MenuItem, Radio, RadioGroup, Select, TextField } from "@mui/material"
+import { Button, Checkbox, FormControl, FormControlLabel, FormLabel, Grid, InputLabel, MenuItem, Radio, RadioGroup, Select, TextField } from "@mui/material"
 import { observer } from "mobx-react-lite"
 import { useWorkspace } from "../../../contexts/workspace.context"
 import { EditableAuthorization } from "../../../models/workspace/editable-authorization"
@@ -196,6 +196,18 @@ export const AuthorizationOAuth2ClientEditor = observer(({ authorization }: { au
             </FormControl>
         </Grid>
         <Grid>
+            <FormControlLabel
+                control={<Checkbox
+                    id='auth-oauth2-use-cert-proxy-key-validation'
+                    checked={authorization.useCertAndProxyForKeyValidation}
+                    onChange={e => {
+                        authorization.setUseCertAndProxyForKeyValidation(e.target.checked).catch(err => feedback.toastError(err))
+                    }}
+                />}
+                label='Use Certificate and Proxy for Key Validation'
+            />
+        </Grid>
+        <Grid display='flex' flexWrap='wrap' gap='1rem'>
             <Button
                 color='info'
                 aria-label='Retrieve client token'
@@ -208,7 +220,6 @@ export const AuthorizationOAuth2ClientEditor = observer(({ authorization }: { au
                 color='warning'
                 aria-label='Clear cached oauth tokens'
                 variant='outlined'
-                sx={{ marginLeft: '1rem' }}
                 // startIcon={<ClearIcon />}
                 onClick={clearToken}>
                 Clear Any Cached Token

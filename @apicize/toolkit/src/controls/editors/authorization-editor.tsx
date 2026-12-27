@@ -129,14 +129,16 @@ export const AuthorizationEditor = observer(({ authorization, sx }: { authorizat
 
     // Show decoded token to the right of settings when an OAuth2 token is cached
     const settingsWithToken = (className?: string) => (isOAuth2 && inspection)
-        ? <PanelGroup orientation='horizontal' className='editor split'>
-            <Panel id='authorization-settings' defaultSize={50} minSize={300} className='split-left'>
+        // Panel content scrolls (overflow: auto), so pad the top of each panel to avoid clipping the Name field's
+        // outlined label, and offset the group's padding/margin so controls are placed the same as without the splitter
+        ? <PanelGroup orientation='horizontal' className='editor split' style={{ padding: 0, marginTop: '-0.75rem' }}>
+            <Panel id='authorization-settings' defaultSize={50} minSize={300} className='split-left' style={{ paddingTop: '0.75rem' }}>
                 {settingsContent(className)}
             </Panel>
             <Separator className='resize-handle' />
-            <Panel id='authorization-token' defaultSize={50} minSize={300}>
+            <Panel id='authorization-token' defaultSize={50} minSize={300} style={{ paddingTop: '0.75rem' }}>
                 <Box className='split-right' height='100%'>
-                    <TokenViewer key={authorization.id} inspection={inspection} onRefresh={refresh} />
+                    <TokenViewer key={authorization.id} authorizationId={authorization.id} useCertAndProxyForKeyValidation={authorization.useCertAndProxyForKeyValidation} inspection={inspection} onRefresh={refresh} />
                 </Box>
             </Panel>
         </PanelGroup>

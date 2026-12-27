@@ -4,6 +4,7 @@
 
 use std::{str::FromStr, time::Duration};
 
+use apicize_lib::{Certificate, Proxy};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use jsonwebtoken::{
     Algorithm, AlgorithmFamily, DecodingKey,
@@ -207,17 +208,30 @@ async fn fetch_json(client: &reqwest::Client, url: &str) -> Result<Value, String
     serde_json::from_str::<Value>(&text).map_err(|e| format!("Invalid JSON from {url}: {e}"))
 }
 
-/// Locate and retrieve the issuer's JWK set via OpenID discovery, falling back to /.well-known/jwks.json
-async fn fetch_jwks(issuer: &str) -> Result<(String, JwkSet), String> {
+/// Locate and retrieve the issuer's JWK set via OpenID discovery, falling back to /.well-known/jwks.json,
+/// using the certificate and/or proxy if specified
+async fn fetch_jwks(
+    issuer: &str,
+    certificate: Option<&Certificate>,
+    proxy: Option<&Proxy>,
+) -> Result<(String, JwkSet), String> {
     if !(issuer.starts_with("https://") || issuer.starts_with("http://")) {
         return Err(format!(
             "Issuer \"{issuer}\" is not a URL, unable to discover public keys"
         ));
     }
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(10))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let mut builder = reqwest::Client::builder().timeout(Duration::from_secs(10));
+    if let Some(certificate) = certificate {
+        builder = certificate
+            .append_to_builder(builder)
+            .map_err(|e| format!("Unable to assign certificate: {e}"))?;
+    }
+    if let Some(proxy) = proxy {
+        builder = proxy
+            .append_to_builder(builder)
+            .map_err(|e| format!("Unable to assign proxy: {e}"))?;
+    }
+    let client = builder.build().map_err(|e| e.to_string())?;
     let base = issuer.trim_end_matches('/');
 
     let discovery_url = format!("{base}/.well-known/openid-configuration");
@@ -237,11 +251,14 @@ async fn fetch_jwks(issuer: &str) -> Result<(String, JwkSet), String> {
 }
 
 /// Verify a token's signature only (claims such as exp/nbf/aud are not evaluated).
-/// If key is not provided, the public key is discovered via the token's issuer (iss)
+/// If key is not provided, the public key is discovered via the token's issuer (iss),
+/// using the certificate and/or proxy if specified
 pub async fn verify_signature(
     token: &str,
     key: Option<&str>,
     secret_base64: bool,
+    certificate: Option<&Certificate>,
+    proxy: Option<&Proxy>,
 ) -> SignatureVerification {
     let jwt = match decode_jwt(token) {
         Ok(jwt) => jwt,
@@ -291,7 +308,7 @@ pub async fn verify_signature(
                     None,
                 );
             };
-            match fetch_jwks(issuer).await {
+            match fetch_jwks(issuer, certificate, proxy).await {
                 Ok((jwks_uri, set)) => match keys_from_jwk_set(&set, kid, alg.family()) {
                     Ok(keys) => (keys, jwks_uri),
                     Err(err) => return SignatureVerification::unverified(err, Some(jwks_uri)),
@@ -359,6 +376,8 @@ mod tests {
             HS256_TOKEN,
             Some("your-256-bit-secret"),
             false,
+            None,
+            None,
         ));
         assert_eq!(result.status, SignatureStatus::Valid);
     }
@@ -366,13 +385,13 @@ mod tests {
     #[test]
     fn rejects_wrong_hmac_secret() {
         let result =
-            tauri::async_runtime::block_on(verify_signature(HS256_TOKEN, Some("wrong"), false));
+            tauri::async_runtime::block_on(verify_signature(HS256_TOKEN, Some("wrong"), false, None, None));
         assert_eq!(result.status, SignatureStatus::Invalid);
     }
 
     #[test]
     fn hmac_without_secret_is_unverified() {
-        let result = tauri::async_runtime::block_on(verify_signature(HS256_TOKEN, None, false));
+        let result = tauri::async_runtime::block_on(verify_signature(HS256_TOKEN, None, false, None, None));
         assert_eq!(result.status, SignatureStatus::Unverified);
     }
 
@@ -426,7 +445,7 @@ RwIDAQAB
     fn verifies_rsa_pem_ignoring_expired_claim() {
         let token = rs256_token();
         let result =
-            tauri::async_runtime::block_on(verify_signature(&token, Some(RSA_PUBLIC), false));
+            tauri::async_runtime::block_on(verify_signature(&token, Some(RSA_PUBLIC), false, None, None));
         assert_eq!(result.status, SignatureStatus::Valid);
     }
 
@@ -437,7 +456,7 @@ RwIDAQAB
         let tampered_payload = URL_SAFE_NO_PAD.encode(r#"{"sub":"admin","exp":1}"#);
         let tampered = format!("{}.{}.{}", parts[0], tampered_payload, parts[2]);
         let result =
-            tauri::async_runtime::block_on(verify_signature(&tampered, Some(RSA_PUBLIC), false));
+            tauri::async_runtime::block_on(verify_signature(&tampered, Some(RSA_PUBLIC), false, None, None));
         assert_eq!(result.status, SignatureStatus::Invalid);
     }
 }

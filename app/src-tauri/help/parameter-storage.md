@@ -1,5 +1,7 @@
 # Parameter Storage in Apicize :toolbar
 
+::add-parameter
+
 [Requests](help:workspace/requests) and [Groups](help:workspace/groups) are always stored in Workbooks.  Parameters including
 [Scenarios](help:workspace/scenarios), [Authorizations](help:workspace/authorizations), [Certificates](help:workspace/certificates) and [Proxies](help:workspace/proxies) can be stored in Workbooks but also in Workbook Private Parameter files or the Local Vault.
 
@@ -7,13 +9,13 @@ Where you store Parameters depends upon how you want to use these values and who
 
 ## Types of Storage
 
-### :icon[public] Workbook Files
+### :icon[public] **Public** Workbook Files
 
 Store parameters in Workbooks along with your Requests when you want to share those values with other developers.  When you distribute your Workbook, the parameters will be included.  This is useful for demonstration or test values.  
 
 You should *not* store production credentials or sensitive information in Workbooks.  You should use one of the following two methods.
 
-### :icon[private] Workbook Private Parameter Files
+### :icon[private] **Private** Workbook Parameter Files
 
 These files are stored along with Workbook files with the extension `.apicize-priv`.   These files can be used to store parameters that you want to keep with your Workbooks but you do not want to share with others.
 
@@ -21,7 +23,7 @@ These files are stored along with Workbook files with the extension `.apicize-pr
 
 Private Parameter files can be encrypted.  See the section on [Encryption](#encryption) for more details.
 
-### :icon[vault] Local Vault Parameter Storage
+### :icon[vault] Local **Vault** Parameter Storage
 
 Any parameters stored in the Local Vault will be available for use by any Apicize workbook loaded into a workspace.  This storage is tied to the user logged into the operating system, and is located in your Home directory under `.config/apicize`.  This is a useful mechanism if you work in an enterprise and need to share credentials amongst multiple workbooks.
 

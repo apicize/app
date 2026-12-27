@@ -151,15 +151,17 @@ export const NavFileOpsMenu = observer(({ sx, orientation }: { sx?: SxProps, ori
     let alignDropBtnSelf: ResponsiveStyleValue<'begin' | 'end'>
     let alignDropBtnItems: ResponsiveStyleValue<'begin' | 'end'>
     let buttonSpacing: string | undefined
+    let dropBtnPaddingTop: number | undefined
 
     if (orientation == 'horizontal') {
-        alignDropBtnSelf = 'begin'
+        alignDropBtnSelf = 'end'
         alignDropBtnItems = 'end'
         buttonSpacing = undefined
     } else {
         alignDropBtnSelf = 'end'
         alignDropBtnItems = 'begin'
         buttonSpacing = '1em'
+        dropBtnPaddingTop = 0
     }
 
     const newOpening = workspace.isSessionOpening('new')
@@ -179,9 +181,10 @@ export const NavFileOpsMenu = observer(({ sx, orientation }: { sx?: SxProps, ori
 
         <IconButton
             id='file-new-menu-button'
+            className='nav-drop-btn'
             title='New Workspace'
             size="large"
-            sx={{ minWidth: '1em', width: '1em', alignSelf: alignDropBtnSelf, alignItems: alignDropBtnItems }}
+            sx={{ minWidth: '1em', width: '1em', alignSelf: alignDropBtnSelf, alignItems: alignDropBtnItems, paddingTop: dropBtnPaddingTop }}
             onClick={handleNewFileMenuClick}
         ><KeyboardArrowDownIcon />
         </IconButton>
@@ -218,9 +221,10 @@ export const NavFileOpsMenu = observer(({ sx, orientation }: { sx?: SxProps, ori
         </IconButton>
         <IconButton
             id='file-open-menu-button'
+            className='nav-drop-btn'
             title='Open Recent Workbook or Import'
             size="large"
-            sx={{ minWidth: '1em', width: '1em', alignSelf: alignDropBtnSelf, alignItems: alignDropBtnItems }}
+            sx={{ minWidth: '1em', width: '1em', alignSelf: alignDropBtnSelf, alignItems: alignDropBtnItems, paddingTop: dropBtnPaddingTop }}
             onClick={handleOpenFileMenuClick}
         ><KeyboardArrowDownIcon />
         </IconButton>

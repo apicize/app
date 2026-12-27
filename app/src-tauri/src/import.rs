@@ -126,6 +126,7 @@ pub fn oauth2_client_authorization(
         selected_certificate: Selection::new_none(),
         selected_proxy: Selection::new_none(),
         send_credentials_in_body,
+        use_cert_and_proxy_for_key_validation: None,
         validation_state: ValidationState::default(),
         validation_warnings: None,
         validation_errors: None,

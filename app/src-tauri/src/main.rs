@@ -2345,11 +2345,49 @@ async fn get_cached_token_info(authorization_id: String) -> Option<jwt::TokenIns
 
 #[tauri::command]
 async fn verify_token_signature(
+    sessions_state: State<'_, SessionsState>,
+    workspaces_state: State<'_, WorkspacesState>,
+    session_id: &str,
+    authorization_id: &str,
     token: String,
     key: Option<String>,
     secret_base64: bool,
-) -> jwt::SignatureVerification {
-    jwt::verify_signature(&token, key.as_deref(), secret_base64).await
+) -> Result<jwt::SignatureVerification, ApicizeAppError> {
+    // If the authorization is configured to do so, use its certificate and/or proxy
+    // when retrieving keys (cloned so locks are not held while retrieving keys)
+    let (certificate, proxy) = {
+        let sessions = sessions_state.sessions.read().await;
+        let session = sessions.get_session(session_id)?;
+        let workspaces = workspaces_state.workspaces.read().await;
+        let workspace = workspaces.get_workspace(&session.workspace_id)?;
+        match workspaces.get_authorization(&session.workspace_id, authorization_id)? {
+            Authorization::Plain(auth) => match auth.as_ref() {
+                AuthorizationPlain::OAuth2Client {
+                    selected_certificate,
+                    selected_proxy,
+                    use_cert_and_proxy_for_key_validation: Some(true),
+                    ..
+                } => (
+                    workspace
+                        .certificates
+                        .get_optional(&selected_certificate.id)
+                        .cloned(),
+                    workspace.proxies.get_optional(&selected_proxy.id).cloned(),
+                ),
+                _ => (None, None),
+            },
+            Authorization::Cipher(_) => (None, None),
+        }
+    };
+
+    Ok(jwt::verify_signature(
+        &token,
+        key.as_deref(),
+        secret_base64,
+        certificate.as_ref(),
+        proxy.as_ref(),
+    )
+    .await)
 }
 
 #[tauri::command]

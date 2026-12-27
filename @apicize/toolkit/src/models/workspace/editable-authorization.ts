@@ -39,6 +39,7 @@ export class EditableAuthorization extends Editable {
     @observable accessor refreshToken: string | undefined = undefined
     @observable accessor expiration: number | undefined = undefined
     @observable accessor sendCredentialsInBody: boolean = false
+    @observable accessor useCertAndProxyForKeyValidation: boolean = false
 
     @observable accessor validationWarnings = new EditableWarnings()
     @observable accessor validationErrors: ValidationErrorList = {}
@@ -71,6 +72,7 @@ export class EditableAuthorization extends Editable {
                     this.audience = authorization.audience
                     this.selectedCertificate = authorization.selectedCertificate ?? NO_SELECTION
                     this.selectedProxy = authorization.selectedProxy ?? NO_SELECTION
+                    this.useCertAndProxyForKeyValidation = authorization.useCertAndProxyForKeyValidation === true
                     this.validationErrors = authorization.validationErrors ?? {}
                     break
                 case AuthorizationType.OAuth2Pkce:
@@ -146,7 +148,8 @@ export class EditableAuthorization extends Editable {
                     scope: this.scope,
                     selectedCertificate: this.selectedCertificate ?? null,
                     selectedProxy: this.selectedProxy ?? null,
-                    sendCredentialsInBody: this.sendCredentialsInBody
+                    sendCredentialsInBody: this.sendCredentialsInBody,
+                    useCertAndProxyForKeyValidation: this.useCertAndProxyForKeyValidation
                 })
             case AuthorizationType.OAuth2Pkce:
                 return this.performUpdate({
@@ -214,6 +217,12 @@ export class EditableAuthorization extends Editable {
     setSendCredentialsInBody(value: boolean) {
         this.sendCredentialsInBody = value
         return this.performUpdate({ id: this.id, type: EntityTypeName.Authorization, entityType: EntityType.Authorization, sendCredentialsInBody: value })
+    }
+
+    @action
+    setUseCertAndProxyForKeyValidation(value: boolean) {
+        this.useCertAndProxyForKeyValidation = value
+        return this.performUpdate({ id: this.id, type: EntityTypeName.Authorization, entityType: EntityType.Authorization, useCertAndProxyForKeyValidation: value })
     }
 
     @action
@@ -304,6 +313,9 @@ export class EditableAuthorization extends Editable {
         }
         if (update.sendCredentialsInBody !== undefined) {
             this.sendCredentialsInBody = update.sendCredentialsInBody === true
+        }
+        if (update.useCertAndProxyForKeyValidation !== undefined) {
+            this.useCertAndProxyForKeyValidation = update.useCertAndProxyForKeyValidation === true
         }
     }
 

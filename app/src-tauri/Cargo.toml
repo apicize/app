@@ -1,6 +1,6 @@
 [package]
 name = "apicize"
-version = "0.52.0"
+version = "0.53.0"
 description = "Apicize HTTP call testing application"
 authors = ["Jason Terando"]
 license = "MIT"
@@ -20,7 +20,7 @@ serde_json = "^1.0"
 serde-saphyr = "^2.2"
 serde = { version = "^1.0", features = ["derive"] }
 # To build against a local apicize_lib checkout, use [patch.crates-io] in .cargo/config.toml
-apicize_lib = { version = "~0.47.0", features = ["editing"] }
+apicize_lib = { version = "~0.48.0", features = ["editing"] }
 tauri = { version = "2", features = ["image-png", "unstable"] }
 tokio-util = "^0.7.11"
 tauri-plugin-fs = "2"

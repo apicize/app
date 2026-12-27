@@ -8,7 +8,7 @@
                 {
                     "id": "d1d67fe1-2e56-4e37-933a-08bafe089c51",
                     "name": "Create quote",
-                    "test": "describe('status', () => {\n   it('equals 200', () => {\n      expect(response.status).to.equal(200)\n   })\n})\n\ndescribe('result', () => {\n   it('includes an ID', () => {\n      const data = (response.body.type == BodyType.JSON)\n         ? response.body.data\n         : expect.fail('Response body is not JSON')\n\n      const id = data.id\n      expect(id).not.to.be.empty\n      output('id', id)\n      console.info(`ID is ${id}`)\n   })\n})",
+                    "test": "describe('status', () => {\n   it('equals 200', () => {\n      expect(response.status).to.equal(200)\n   })\n})\n\ndescribe('result', () => {\n   it('executes within five seconds', () => {\n      expect(response.duration).to.be.lessThanOrEqual(5000)\n   })\n\n   it('includes an ID', () => {\n      const data = (response.body.type == BodyType.JSON)\n         ? response.body.data\n         : expect.fail('Response body is not JSON')\n\n      const id = data.id\n      expect(id).not.to.be.empty\n      output('id', id)\n      console.info(`ID is ${id}`)\n   })\n})",
                     "url": "{{url}}/quote",
                     "method": "POST",
                     "timeout": 30000,
@@ -149,7 +149,7 @@
                 {
                     "id": "687b9fdf-263d-4b63-9e16-b64fc55e6a6f",
                     "name": "Create quote",
-                    "test": "describe('status', () => {\n   it('equals 200', () => {\n      expect(response.status).to.equal(200)\n   })\n})\n\ndescribe('result', () => {\n   it('includes an ID', () => {\n      const result = (response.body.type == BodyType.JSON)\n         ? response.body.data\n         : expect.fail('Response body is not JSON')\n\n      describe('errors', () => {\n         it('were not retuned', () => {\n            expect(result.errors).to.be.undefined\n         })\n      })\n\n      const id = result.data.createQuote.id\n      expect(id).not.to.be.empty\n      output('id', id)\n      console.info(`ID is ${id}`)\n   })\n})",
+                    "test": "describe('status', () => {\n   it('equals 200', () => {\n      expect(response.status).to.equal(200)\n   })\n})\n\ndescribe('result', () => {\n   it('executes within five seconds', () => {\n      expect(response.duration).to.be.lessThanOrEqual(5000)\n   })\n\n   it('includes an ID', () => {\n      const result = (response.body.type == BodyType.JSON)\n         ? response.body.data\n         : expect.fail('Response body is not JSON')\n\n      describe('errors', () => {\n         it('were not retuned', () => {\n            expect(result.errors).to.be.undefined\n         })\n      })\n\n      const id = result.data.createQuote.id\n      expect(id).not.to.be.empty\n      output('id', id)\n      console.info(`ID is ${id}`)\n   })\n})",
                     "url": "{{url}}/quote/graphql",
                     "method": "POST",
                     "timeout": 30000,

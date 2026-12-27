@@ -1750,6 +1750,7 @@ impl Workspaces {
                         selected_certificate: Selection::new_none(),
                         selected_proxy: Selection::new_none(),
                         send_credentials_in_body: Default::default(),
+                        use_cert_and_proxy_for_key_validation: None,
                         validation_state: ValidationState::empty(),
                         validation_warnings: None,
                         validation_errors: None,
@@ -1924,6 +1925,16 @@ impl Workspaces {
                 }
                 _ => {}
             }
+        }
+
+        if let Some(updated_use_cert_and_proxy) = &update.use_cert_and_proxy_for_key_validation
+            && let AuthorizationPlain::OAuth2Client {
+                use_cert_and_proxy_for_key_validation,
+                ..
+            } = auth
+        {
+            // Only persist when set to true
+            *use_cert_and_proxy_for_key_validation = updated_use_cert_and_proxy.filter(|v| *v);
         }
 
         if let Some(validation_warnings) = &update.validation_warnings {

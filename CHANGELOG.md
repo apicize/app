@@ -1,5 +1,10 @@
 # Change Log
 
+# 0.53.0
+
+* UI adjustments (collapesed navigation, OAuth panels)
+* Add Authorization property use_cert_and_proxy_for_key_validation (OAuth2 client)
+
 # 0.52.0
 
 * Add a decoded token panel and signature validation to OAuth2 Client and PKCE authorizations, similar to jwt.io, showing the encoded token, header, payload and time claims, with clipboard copy for the encoded token and payload

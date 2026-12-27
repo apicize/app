@@ -48,6 +48,7 @@ export interface OAuth2ClientAuthorization extends Identifiable, Named, Validati
     selectedCertificate?: Selection
     selectedProxy?: Selection
     sendCredentialsInBody?: boolean
+    useCertAndProxyForKeyValidation?: boolean
 }
 
 /**

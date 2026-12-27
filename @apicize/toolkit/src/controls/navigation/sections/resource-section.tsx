@@ -83,7 +83,7 @@ export const ResourceSection = observer(({
 
     const handleSelectHeader = (headerId: string, helpTopic?: string) => {
         if (helpTopic) {
-            workspace.showHelp(helpTopic, headerId)
+            workspace.showHelp(helpTopic, headerId, true, entityType)
         }
     }
 

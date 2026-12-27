@@ -315,6 +315,12 @@ pre.log {
   justify-content: center;
 }
 
+/* Consistent padding and no borders on collapsed navigation buttons (drop-down arrows keep their own sizing) */
+.navigation-narrow button:not(.nav-drop-btn) {
+  padding: 11px;
+  border: none;
+}
+
 .navigation-menu-item div:nth-child(2) {
   margin-bottom: 0;
   display: inline-block;
@@ -426,6 +432,10 @@ pre.log {
   padding: 8px;
   padding-inline: 8px;
   padding-block: 8px;
+}
+
+.nav-toolbar Button.nav-drop-btn {
+  padding-bottom: 0;
 }
 
 .nav-icon-box .MuiSvgIcon-root {

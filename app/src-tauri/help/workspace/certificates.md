@@ -1,5 +1,7 @@
 # :icon[certificate] Certificates :toolbar 
 
+::add-parameter[certificate]
+
 Apicize supports the following types of client certificates for authorization:
 
 * PKCS #8: With either separate or embedded certificate key

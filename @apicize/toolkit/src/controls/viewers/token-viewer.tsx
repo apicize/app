@@ -27,7 +27,7 @@ const prettyJson = (text: string) => {
 
 const parseJson = (text: string): { [name: string]: unknown } => {
     try {
-        const value = JSON.parse(text)
+        const value = JSON.parse(text) as {[name: string]: unknown}
         return (value && typeof value === 'object') ? value : {}
     } catch {
         return {}
@@ -40,24 +40,26 @@ const parseJson = (text: string): { [name: string]: unknown } => {
 export const useCachedToken = (authorizationId: string, enabled: boolean) => {
     const workspace = useWorkspace()
     const counter = workspace.tokenUpdateCounter
-    const [inspection, setInspection] = useState<TokenInspection | null>(null)
+    // Track which authorization the result belongs to, so a stale result is not shown
+    // when the authorization changes or the hook is disabled
+    const [result, setResult] = useState<{ id: string, inspection: TokenInspection | null } | null>(null)
     const [refreshCounter, setRefreshCounter] = useState(0)
 
     useEffect(() => {
         if (!enabled) {
-            setInspection(null)
             return
         }
         let cancelled = false
         workspace.getCachedTokenInfo(authorizationId)
-            .then(result => { if (!cancelled) setInspection(result) })
+            .then(inspection => { if (!cancelled) setResult({ id: authorizationId, inspection }) })
             .catch(err => {
                 console.error(err)
-                if (!cancelled) setInspection(null)
+                if (!cancelled) setResult({ id: authorizationId, inspection: null })
             })
         return () => { cancelled = true }
     }, [workspace, authorizationId, enabled, counter, refreshCounter])
 
+    const inspection = (enabled && result?.id === authorizationId) ? result.inspection : null
     return { inspection, refresh: () => setRefreshCounter(c => c + 1) }
 }
 
@@ -95,7 +97,12 @@ const SignatureStatusAlert = ({ verification, verifying }: { verification: Signa
     </Alert>
 }
 
-export const TokenViewer = observer(({ inspection, onRefresh }: { inspection: TokenInspection, onRefresh: () => void }) => {
+export const TokenViewer = observer(({ authorizationId, useCertAndProxyForKeyValidation, inspection, onRefresh }: {
+    authorizationId: string,
+    useCertAndProxyForKeyValidation: boolean,
+    inspection: TokenInspection,
+    onRefresh: () => void
+}) => {
     const workspace = useWorkspace()
     const feedback = useFeedback()
     const [key, setKey] = useState('')
@@ -117,7 +124,7 @@ export const TokenViewer = observer(({ inspection, onRefresh }: { inspection: To
         let cancelled = false
         setVerifying(true)
         const timer = setTimeout(() => {
-            workspace.verifyTokenSignature(inspection.token, key.length > 0 ? key : null, secretBase64)
+            workspace.verifyTokenSignature(authorizationId, inspection.token, key.length > 0 ? key : null, secretBase64)
                 .then(result => { if (!cancelled) setVerification(result) })
                 .catch(err => {
                     if (!cancelled) setVerification({ status: 'unverified', message: `${err}` })
@@ -128,7 +135,7 @@ export const TokenViewer = observer(({ inspection, onRefresh }: { inspection: To
             cancelled = true
             clearTimeout(timer)
         }
-    }, [workspace, inspection.token, jwt, key, secretBase64])
+    }, [workspace, authorizationId, useCertAndProxyForKeyValidation, inspection.token, jwt, key, secretBase64])
 
     const now = Date.now() / 1000
     const timeClaims = Object.entries(TIME_CLAIMS)

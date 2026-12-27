@@ -1,5 +1,7 @@
 # :icon[authorization] Authorizations :toolbar
 
+::add-parameter[authorization]
+
 Apicize supports the following types of authorization:
 
 * [Basic Authorization](help:authorizations/basic)

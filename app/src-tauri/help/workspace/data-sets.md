@@ -1,5 +1,7 @@
 # :icon[dataset] Data Sets :toolbar
 
+::add-entity[data-set]
+
 Data Sets are defined in either JSON or CSV and are used to dynamically inject data into Requests during testing.  
 
 ## JSON versus CSV Data Sets

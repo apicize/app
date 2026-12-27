@@ -6,6 +6,8 @@ When authorizing using OAuth2 Client Flow, a call is made to the specified Acces
 
 You can optionally specify a [Certificate](help:workspace/certificates) and/or [Proxy](help:workspace/proxies) to use when retrieving a token. If you specify these settings for the Authorization, they do not automatically apply to [Requests](help:workspace/requests) or [Request Groups](help:workspace/groups), you must configure those separately.
 
+If **Use Certificate and Proxy for Key Validation** is checked, the selected Certificate and/or Proxy are also used when retrieving the issuer's public keys to verify the token's signature (see [Viewing the Token](#viewing-the-token) below).  By default, public keys are retrieved without a certificate or proxy.
+
 You can use handlebars syntax (i.e. `{{foo}}`) to inject values that are defined *before* the authorization is triggered.
 
 :image[authorization/oauth2-client.webp]
