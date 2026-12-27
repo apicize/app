@@ -384,14 +384,20 @@ mod tests {
 
     #[test]
     fn rejects_wrong_hmac_secret() {
-        let result =
-            tauri::async_runtime::block_on(verify_signature(HS256_TOKEN, Some("wrong"), false, None, None));
+        let result = tauri::async_runtime::block_on(verify_signature(
+            HS256_TOKEN,
+            Some("wrong"),
+            false,
+            None,
+            None,
+        ));
         assert_eq!(result.status, SignatureStatus::Invalid);
     }
 
     #[test]
     fn hmac_without_secret_is_unverified() {
-        let result = tauri::async_runtime::block_on(verify_signature(HS256_TOKEN, None, false, None, None));
+        let result =
+            tauri::async_runtime::block_on(verify_signature(HS256_TOKEN, None, false, None, None));
         assert_eq!(result.status, SignatureStatus::Unverified);
     }
 
@@ -444,8 +450,13 @@ RwIDAQAB
     #[test]
     fn verifies_rsa_pem_ignoring_expired_claim() {
         let token = rs256_token();
-        let result =
-            tauri::async_runtime::block_on(verify_signature(&token, Some(RSA_PUBLIC), false, None, None));
+        let result = tauri::async_runtime::block_on(verify_signature(
+            &token,
+            Some(RSA_PUBLIC),
+            false,
+            None,
+            None,
+        ));
         assert_eq!(result.status, SignatureStatus::Valid);
     }
 
@@ -455,8 +466,13 @@ RwIDAQAB
         let parts: Vec<&str> = token.split('.').collect();
         let tampered_payload = URL_SAFE_NO_PAD.encode(r#"{"sub":"admin","exp":1}"#);
         let tampered = format!("{}.{}.{}", parts[0], tampered_payload, parts[2]);
-        let result =
-            tauri::async_runtime::block_on(verify_signature(&tampered, Some(RSA_PUBLIC), false, None, None));
+        let result = tauri::async_runtime::block_on(verify_signature(
+            &tampered,
+            Some(RSA_PUBLIC),
+            false,
+            None,
+            None,
+        ));
         assert_eq!(result.status, SignatureStatus::Invalid);
     }
 }
